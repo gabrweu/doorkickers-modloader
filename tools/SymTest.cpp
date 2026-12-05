@@ -12,6 +12,7 @@
 #include "../loader/Loader.h"
 #include "../loader/gui/GameUi.h"
 #include "../loader/gui/menubuttons/MenuButtonsXml.h"
+#include "../loader/gui/wheel/WheelXml.h"
 #include "../loader/core/SymbolPack.h"
 
 #include <cstdarg>
@@ -252,6 +253,25 @@ DK2ML_Status StubAddReplayData(const DK2ML_ReplayData* data)
     return DK2ML_OK;
 }
 
+std::set<std::string> g_wheelKeys;
+
+DK2ML_Status StubAddWheelButton(const DK2ML_WheelButton* button)
+{
+    DK2ML_WheelButton copy;
+    std::vector<wheelxml::State> states;
+    if (const char* error = wheelxml::Check(button, &copy, &states)) {
+        Problem("AddWheelButton \"%s\": %s", wheelxml::CopyText(copy.key).c_str(), error);
+        return DK2ML_ERROR;
+    }
+    if (!g_wheelKeys.insert(copy.key).second) {
+        Problem("AddWheelButton(\"%s\"): added twice", copy.key);
+        return DK2ML_ERROR;
+    }
+    printf("  [dry run] wheel button \"%s\" (%s, %zu state(s))\n", copy.key, wheelxml::CopyText(copy.name).c_str(),
+           states.size());
+    return DK2ML_OK;
+}
+
 DK2ML_Status StubReplayWrite(DK2ML_ReplayWriter*, const void*, size_t)
 {
     Problem("ReplayWrite during init: it only works inside a replay data save callback");
@@ -281,7 +301,7 @@ const wchar_t* TestConfigDir()
 }
 
 // Field by field, independent of order. The assert catches a new DK2ML_API field missing here.
-static_assert(sizeof(DK2ML_API) == offsetof(DK2ML_API, IsReplaying) + sizeof(void*),
+static_assert(sizeof(DK2ML_API) == offsetof(DK2ML_API, AddWheelButton) + sizeof(void*),
               "DK2ML_API grew: fill the new fields");
 
 DK2ML_API MakeTestApi()
@@ -328,6 +348,7 @@ DK2ML_API MakeTestApi()
     api.AddReplayData = StubAddReplayData;
     api.ReplayWrite = StubReplayWrite;
     api.IsReplaying = []() { return 0; }; // no game running
+    api.AddWheelButton = StubAddWheelButton;
     return api;
 }
 
@@ -633,6 +654,17 @@ void CheckServices()
         }
     }
 
+    gameui::ResolveWheel();
+    const gameui::WheelNames& wheel = gameui::wheel;
+    printf("wheel buttons: %s (ActionWP_Client::m_action @%d, sActionWP::ownerId @%d); ... panel on screen: %s\n",
+           OkOrMissing(wheel.ok), wheel.wpAction, wheel.actionOwner, OkOrMissing(wheel.screenOk));
+    if (wheel.openWaypointMenu) {
+        if (Symbols_WarnIfShared(wheel.openWaypointMenu, "loader") > 1) {
+            printf("wheel buttons: GameGUI::OpenWaypointMenu is FOLDED with other functions, see above\n");
+        }
+        ++g_safeHooks[wheel.openWaypointMenu]; // the loader safe-hooks it when a plugin adds a wheel button
+    }
+
     printf("game version: %u\n", gameui::FindGameVersion());
 }
 
@@ -717,6 +749,12 @@ int DryRun(const std::wstring& gameDir, const std::wstring& plugin)
     }
     if (g_menuButtons) {
         printf("  [dry run] %d Esc-menu button(s)\n", g_menuButtons);
+    }
+    if (!g_wheelKeys.empty()) {
+        printf("  [dry run] %zu wheel button(s)\n", g_wheelKeys.size());
+        if (!gameui::wheel.ok) {
+            printf("  [dry run] WARNING: this game build lacks the wheel names: its wheel buttons never show\n");
+        }
     }
     if (!g_replayKeys.empty() && !(gameui::svc.stopRecording && gameui::svc.requestReplayStart)) {
         printf("  [dry run] WARNING: this game build lacks the replay names: its replay data is never saved\n");

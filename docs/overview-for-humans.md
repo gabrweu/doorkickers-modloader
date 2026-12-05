@@ -25,6 +25,9 @@ Mission starting, GUI reloading, frames, etc relevant. The loader hooks those on
 ### Esc-menu buttons
 Plugins with in-mission settings put a button in the Esc menu with `AddMenuButton` (API 2). The loader makes the button in both Esc menus (single missions and campaigns) and places every plugin's buttons in rows of 3 above the menu's own buttons (filled from the left, going up), so mods no longer each do this themselves and land on top of each other.
 
+### Trooper-wheel buttons
+Several mods put per-trooper toggles on the wheel you get by right-clicking a trooper (lasers, low ready, ...). Each used to pick a spot next to the portrait by hand, and the 4 spots ran out. With `AddWheelButton` (API 4) a plugin describes its button (its looks, which look a trooper gets, what a click does) and the loader makes it, keeps it current while the wheel is open, and lays out every plugin's buttons: 3 next to the portrait, and once there are more, a "..." button in the 4th spot that opens a panel with the rest. Players pick which buttons get the 3 spots on the Modloader screen (Modloader page > Trooper wheel); otherwise load order decides.
+
 ### Replay data
 A replay repeats the orders the game recorded, not what a mod changed (a laser switched on mid-mission, say). With `AddReplayData` (API 3) a plugin keeps its own data in the replay file: the loader asks every plugin for its bytes right after the game writes the file, appends them in one block after the game's data (the game stops reading before it), and hands each plugin its bytes back when that replay plays, also after the player saved it under a name. One block with a section per plugin, so mods don't overwrite each other's data.
 

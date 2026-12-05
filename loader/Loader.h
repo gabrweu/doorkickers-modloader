@@ -423,3 +423,23 @@ void MenuButtons_FaultOwner(HMODULE owner); // its buttons hide; any thread
 std::string MenuButtons_BuildItems(); // XML for each GUI load's merged document
 void MenuButtons_OnFrame();
 void MenuButtons_OnGuiLoadBegin();
+
+// --- gui/wheel/Wheel.cpp ---
+// AddWheelButton: plugins' per-trooper buttons on the right-click wheel, merged alongside the Modloader button,
+// attached at the wheel's first open per GUI load, laid out on every open and frame while it's open
+void Wheel_SetOpen(bool open); // only during plugin init
+void Wheel_SetCrashCallback(void (*onCrash)(HMODULE owner)); // switches the plugin off
+DK2ML_Status Wheel_Add(HMODULE owner, const DK2ML_WheelButton* button);
+bool Wheel_Wanted(); // a plugin that's still on added a wheel button
+void Wheel_FaultOwner(HMODULE owner); // its buttons hide; any thread
+// After plugins loaded (main thread): reads the player's slot picks, resolves the game names, hooks the wheel.
+// menuReady: the Modloader menu's merged document is available.
+void Wheel_Init(bool menuReady);
+std::string Wheel_BuildItems(); // XML for each GUI load's merged document
+void Wheel_OnFrame();
+void Wheel_OnGuiLoadBegin();
+std::vector<OptionEntry*> Wheel_ScreenOptions(); // the Modloader page's slot pickers (empty: no wheel buttons)
+int Wheel_ButtonCount();
+
+// --- gui/nativemods/NativeModsScreen.cpp ---
+void Screen_SyncLoaderOptions(); // the loader page's option widgets show their values again

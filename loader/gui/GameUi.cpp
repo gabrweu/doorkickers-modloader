@@ -14,6 +14,7 @@ EventNames ev = {};
 KitNames kit = {};
 ServiceNames svc = {};
 ModListNames modList = {};
+WheelNames wheel = {};
 
 namespace {
 
@@ -264,6 +265,33 @@ void ResolveServices()
     }
 
     svc.printTextVarg = sym("version label", "Render2D::PrintText_varg");
+}
+
+void ResolveWheel()
+{
+    wheel = {};
+    wheel.openWaypointMenu =
+        Symbols_Resolve("?OpenWaypointMenu@GameGUI@@QEAAXPEBVActionWP_Client@@W4eOpenWaypointsType@1@@Z");
+    if (!wheel.openWaypointMenu) {
+        LogF("wheel buttons: missing symbol GameGUI::OpenWaypointMenu");
+    }
+    auto field = [](const char* who, const char* type, const char* name) {
+        int32_t offset = Symbols_FieldOffset(type, name);
+        if (offset < 0) {
+            LogF("%s: missing field %s::%s", who, type, name);
+        }
+        return offset;
+    };
+    wheel.wpAction = field("wheel buttons", "ActionWP_Client", "m_action");
+    wheel.actionOwner = field("wheel buttons", "sActionWP", "ownerId");
+    wheel.ok = wheel.openWaypointMenu && wheel.wpAction >= 0 && wheel.actionOwner >= 0;
+
+    wheel.itemOrigin = field("wheel panel", "GUI::Item", "m_localOrigin");
+    wheel.itemAlign = field("wheel panel", "GUI::Item", "m_alignFlags");
+    wheel.managerWidth = field("wheel panel", "GUIManager", "m_width");
+    wheel.managerHeight = field("wheel panel", "GUIManager", "m_height");
+    wheel.screenOk = wheel.itemOrigin >= 0 && wheel.itemAlign >= 0 && wheel.managerWidth >= 0 &&
+                     wheel.managerHeight >= 0 && kit.guiManager;
 }
 
 namespace {

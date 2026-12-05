@@ -610,7 +610,21 @@ std::wstring JoinNames(const std::vector<std::wstring>& names)
     return joined;
 }
 
-sx::Page LoaderPage()
+// The loader's own settings: which plugins' buttons get the trooper wheel's main slots.
+void AddLoaderOptions(sx::Page& page, PageInfo& info)
+{
+    for (OptionEntry* o : Wheel_ScreenOptions()) {
+        sx::Option opt;
+        opt.type = o->api.type;
+        opt.label = o->label;
+        opt.tooltip = o->tooltip;
+        opt.choices = o->choices;
+        page.options.push_back(opt);
+        info.options.push_back(o);
+    }
+}
+
+sx::Page LoaderPage(PageInfo& info)
 {
     sx::Page loader;
     loader.title = "Modloader";
@@ -628,6 +642,7 @@ sx::Page LoaderPage()
             "Mods menu changes are read from options.xml (this game version's mod list wasn't found).");
     }
     loader.buttons.push_back(sx::PageButton::OpenLog);
+    AddLoaderOptions(loader, info);
     return loader;
 }
 
@@ -758,8 +773,9 @@ std::string Screen_BuildItems()
     g_pageInfo.clear();
     g_screen = nullptr;
 
-    g_pages.push_back(LoaderPage());
-    g_pageInfo.push_back({});
+    PageInfo loaderInfo;
+    g_pages.push_back(LoaderPage(loaderInfo));
+    g_pageInfo.push_back(loaderInfo);
 
     auto& mods = Plugins_Mods();
     for (size_t i = 0; i < mods.size(); ++i) {
@@ -772,6 +788,13 @@ std::string Screen_BuildItems()
     sx::Result r = sx::Build(g_pages);
     g_widgets = r.widgets;
     return r.xml;
+}
+
+void Screen_SyncLoaderOptions()
+{
+    if (g_screen && !g_pageInfo.empty()) {
+        SyncPageOptions(0);
+    }
 }
 
 void Screen_OnGuiLoaded()

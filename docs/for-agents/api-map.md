@@ -10,6 +10,7 @@ functions, events, tasks and GUI callbacks.
 | Code every frame, on state change, map load, GUI reload, window resize | event | [Events](#events) |
 | React to a game GUI event (screen opened, `TriggerEvent`) | GUI event | [GUI](#gui) |
 | A button in the Esc menu (e.g. to open in-mission settings) | `AddMenuButton` | [GUI](#gui) |
+| A per-trooper button or toggle on the right-click wheel | `AddWheelButton` | [GUI](#gui) |
 | Buttons, text, menus | GUI XML in `mod\gui\` + GUI kit | [GUI](#gui) |
 | Player settings | `AddOption` | [Options](#options) |
 | State a replay should repeat (a switch the player flipped mid-mission) | `AddReplayData` | [Replays](#replays) |
@@ -115,11 +116,13 @@ game build, everything returns NULL, 0, `""` or `DK2ML_ERROR`.
 | Bind `<Action type="Callback">` to a function | `GuiSetCallback(item, itemEvent, fn, user)` | `OnAction(api, item, itemEvent, fn, user)` | `DK2ML_ERROR` if the item has no Callback action for that event |
 | Game GUI event (`GUI::Events::eEventType`) | `SubscribeGuiEvent(id, fn, user)` (init) | `dk2ml::OnGuiEvent(api, id, fn, user)` | `DK2ML_ERROR`, false for id ≤ 0 |
 | Button in the Esc menus (API 2) | `AddMenuButton(&button)` (init) | `AddMenuButton(api, button)` | `DK2ML_ERROR`, logged; false on an API 1 loader |
+| Per-trooper button on the right-click wheel (API 4) | `AddWheelButton(&button)` (init) | `dk2ml::AddWheelButton(api, button)` | `DK2ML_ERROR`, logged; false on an API 1-3 loader |
 
 - Item callbacks need XML: `<OnClick><Action type="Callback" target="<an existing item>"/></OnClick>`. Then, after `GUI_LOADED`: `dk2ml::Enum EVENT_CLICK{"GUI::Item::eItemEventType", "EVENT_CLICK"}` and `gui::OnAction(api, item, EVENT_CLICK.Get(), fn)`.
 - A clone copies callbacks. Bind on the template before cloning.
 - GUI events arrive after the game handled them and can't block it. To block one, safe-hook the game's handler.
 - Esc-menu buttons: `DK2ML_MenuButton` with `structSize`, `onClick`, and an `icon` (64×64 texture path, optional `iconHover`) or a short `label`; optional `tooltip`. Strings are copied. The loader makes the items in both Esc menus (`Menu_Ingame`, `Menu_Ingame_Campaign`) and puts every plugin's buttons in rows of 3 above the menu's own buttons, in load order, each row from the left, going up; up to 45 (more are hidden). They hide when the plugin is switched off. Code: [cookbook.md](cookbook.md#put-a-button-into-the-esc-menu).
+- Wheel buttons: `DK2ML_WheelButton` with `structSize`, a `key` (1–63 printable ASCII, no spaces; the player's slot pick is saved under it), a player-facing `name`, 1–8 `states` (looks: a 64×64 `icon` with optional `iconHover`, or a short `label`; optional `tooltip`; `clickable`), `getState(trooperId, user)` (the look, or -1: hidden for this trooper) and `onClick(trooperId, user)`. The loader makes the items and puts them on the trooper wheel (`#waypoint_menu`): 3 slots around the portrait, then a "..." button in the 4th (bottom right) that opens a panel with the rest. Order: the player's picks (Modloader screen > Modloader > Trooper wheel), then load order. `getState` runs when the wheel opens and every frame while it's open (the game is paused), so a state changed elsewhere (a hotkey) shows at once; `onClick` keeps the wheel open. Both are crash-contained. Don't move your own items into `#waypoint_menu` or hook `GameGUI::OpenWaypointMenu` for this. Code: [cookbook.md](cookbook.md#put-a-per-trooper-toggle-on-the-trooper-wheel).
 - Putting an item into another game menu: an item has one parent. Each frame, if `Parent(item) != target`, call `AddChild`, then `Show`. Code: [cookbook.md](cookbook.md#put-a-button-into-another-game-menu).
 - Coordinates: a 2560×1440 canvas, (0,0) at the center, +y up. Don't compute screen positions from `GUI::Item::m_globalOrigin`.
 
@@ -196,7 +199,7 @@ with each plugin's bytes under its key. The block goes along when the player sav
 ## Threads and tasks
 | Call | Allowed from |
 |---|---|
-| `AddOption`, `Subscribe`, `SubscribeGuiEvent`, `PublishInterface`, `AddMenuButton`, `AddReplayData` | init only |
+| `AddOption`, `Subscribe`, `SubscribeGuiEvent`, `PublishInterface`, `AddMenuButton`, `AddReplayData`, `AddWheelButton` | init only |
 | `CreateSafeHook` | init, or any thread later |
 | `EnableHook`, `DisableHook`, `Log`, lookups, `GetInterface`, `AddTask` | any thread, any time |
 | GUI kit, game functions, ImGui, `ReplayWrite`, `IsReplaying` | main thread only |
@@ -228,5 +231,5 @@ Plugin-to-plugin function tables.
 | Plugin and mod paths | `info->pluginPath`, `info->pluginDir`, `info->modDir` | read-only use (R16). `modDir` is empty for `mods_native` |
 | Game state | `api->GetGameState()` | -1 = no GameClient |
 | Game version | `api->GetGameVersion()` | e.g. 112, 0 if unknown |
-| Loader API version | `api->apiVersion` | `DK2ML_API_VERSION` (2 added `AddMenuButton`; 3 added `AddReplayData`, `ReplayWrite`, `IsReplaying`) |
+| Loader API version | `api->apiVersion` | `DK2ML_API_VERSION` (2 added `AddMenuButton`; 3 added `AddReplayData`, `ReplayWrite`, `IsReplaying`; 4 added `AddWheelButton`) |
 | Manifest | `DK2ML_PLUGIN_MANIFEST(minApi, name, version, author, url, gameVersion)` | file scope, once. Read without running code |

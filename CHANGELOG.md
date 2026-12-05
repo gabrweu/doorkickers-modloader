@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.0] - unreleased (plugin API 4)
+- Added API for buttons on the trooper right-click wheel (`AddWheelButton`), so mods with per-trooper toggles stop fighting for the 4 spots next to the portrait. The loader makes and places every plugin's buttons: 3 next to the portrait, then a "..." button in the bottom-right spot that opens a panel with the rest (it flips to stay on screen). Buttons stay current while the wheel is open, e.g. after a hotkey.
+- The Modloader page of the Modloader screen has a "Trooper wheel" section: pick which mods' buttons get the 3 spots (saved in `dk2ml.ini` under `[wheel]`). Unpicked, load order decides.
+- Lights and Lasers and No Flagging Allowed need their updates that use the new API; older builds of them (and the old low-ready mod) still place their own toggles, which overlap the shared spots (`dk2ml.log` says so).
+
 ## [2.0.2] - 2026-11-28 (plugin API 3)
 - The latest 1.13 update (build `CD947A9444D341E7A687C031C50B70A4-3`, 2026-11-28 evening) ships its `DoorKickers2.pdb` again, so the loader reads every name from the game's own PDB. The release no longer includes a symbol pack: delete the old `dk2ml-symbols-332BF417E2BD472FA46492480FD58C44-1.dk2sym` from the game folder (the loader ignores it either way). If a future update ships without its PDB, the loader still falls back to a pack.
 - Docs (cookbook): 1.13 has `ImGui::Button` and `ImGui::Separator` but inlined `ButtonEx` and `SeparatorEx`, the reverse of 1.12. Bind both and use whichever exists. The example GUI handler to hook is now `GameGUI::Deploy_OnEvent`, because `Customize_OnEvent` is inlined in 1.13.

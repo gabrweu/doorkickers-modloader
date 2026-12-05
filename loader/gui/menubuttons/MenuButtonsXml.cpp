@@ -4,7 +4,7 @@
 #include <cstring>
 #include <sstream>
 
-#include "gui/nativemods/NativeModsScreenXml.h" // screenxml::Escape
+#include "gui/GuiXml.h"
 
 // The look of the game's Esc-menu buttons (menus.xml): a 76x76 dark square behind a 72x72 button whose 64x64 icon
 // shrinks while pressed. A label button draws its own body in the Modloader screen's palette (NativeModsScreenXml.cpp).
@@ -19,29 +19,18 @@ constexpr uint32_t kMinSize = offsetof(DK2ML_MenuButton, user) + sizeof(void*);
 constexpr int kBackSize = 76;
 constexpr int kButtonSize = 72;
 constexpr int kIconSize = 64; // the game's menu_*.dds are 64x64, drawn unsized
-constexpr const char* kTex = "data/textures/gui/";
 
-bool HasText(const char* s)
-{
-    return s && s[0];
-}
-
-std::string Square(int size, const char* color, const char* extra = "")
-{
-    return std::string("<RenderObject2D texture=\"") + kTex + "square.tga\" sizeX=\"" + std::to_string(size) +
-           "\" sizeY=\"" + std::to_string(size) + "\" color=\"" + color + "\"" + extra + "/>";
-}
+using guixml::HasText;
+using guixml::Square;
 
 std::string Icon(const std::string& texture, const char* extra = "")
 {
-    return "<RenderObject2D texture=\"" + screenxml::Escape(texture) + "\" sizeX=\"" + std::to_string(kIconSize) +
-           "\" sizeY=\"" + std::to_string(kIconSize) + "\" blendMode=\"none\"" + extra + "/>";
+    return guixml::Icon(texture, kIconSize, "none", extra);
 }
 
 std::string Label(const std::string& text, const char* color)
 {
-    return "<ButtonText align=\"c\" text=\"" + screenxml::Escape(text) + "\" font=\"header_4\" sizeX=\"" +
-           std::to_string(kIconSize - 8) + "\" fontAutoDownsize=\"true\" textColor=\"" + color + "\"/>";
+    return guixml::Label(text, kIconSize - 8, color);
 }
 
 std::string OneButton(const Button& b, int menu)

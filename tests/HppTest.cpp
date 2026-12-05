@@ -200,6 +200,14 @@ DK2ML_Status FakeAddMenuButton(const DK2ML_MenuButton* button)
     return DK2ML_OK;
 }
 
+const DK2ML_WheelButton* g_wheelButton = nullptr;
+
+DK2ML_Status FakeAddWheelButton(const DK2ML_WheelButton* button)
+{
+    g_wheelButton = button;
+    return DK2ML_OK;
+}
+
 DK2ML_ReplayData g_replayData = {}; // a copy: the wrapper's struct is gone after the call
 std::string g_replayKey;
 std::string g_replayBytes; // what ReplayWrite got
@@ -247,6 +255,7 @@ DK2ML_API MakeApi()
     api.AddReplayData = FakeAddReplayData;
     api.ReplayWrite = FakeReplayWrite;
     api.IsReplaying = []() { return g_replaying; };
+    api.AddWheelButton = FakeAddWheelButton;
     return api;
 }
 
@@ -357,6 +366,29 @@ void CheckGuiWrappers(const DK2ML_API* api)
            !dk2ml::gui::AddMenuButton(&old, b) && !g_menuButton && g_log.find("API 1") != std::string::npos);
 }
 
+void CheckWheelButton(const DK2ML_API* api)
+{
+    static const DK2ML_WheelState states[] = {{"data/textures/hud/x.dds", nullptr, nullptr, "tip", 1}};
+    DK2ML_WheelButton b = {sizeof(b)};
+    b.key = "test.toggle";
+    b.name = "Toggle";
+    b.states = states;
+    b.stateCount = 1;
+    b.getState = [](uint32_t trooper, void*) { return trooper ? 0 : -1; };
+    b.onClick = [](uint32_t, void*) {};
+    Expect("AddWheelButton hands the button over", dk2ml::AddWheelButton(api, b) && g_wheelButton == &b);
+
+    DK2ML_API old = *api; // an API 3 loader: no AddWheelButton field
+    old.apiVersion = 3;
+    old.structSize = static_cast<uint32_t>(offsetof(DK2ML_API, AddWheelButton));
+    old.AddWheelButton = nullptr;
+    g_wheelButton = nullptr;
+    g_log.clear();
+    Expect("AddWheelButton on an API 3 loader: false and logged, never called",
+           !dk2ml::AddWheelButton(&old, b) && !g_wheelButton && g_log.find("API 3") != std::string::npos &&
+               g_log.find("need 4") != std::string::npos);
+}
+
 void CheckReplayData(const DK2ML_API* api)
 {
     void (*save)(DK2ML_ReplayWriter*, void*) = [](DK2ML_ReplayWriter*, void*) {};
@@ -457,6 +489,7 @@ int main()
     CheckGuiWrappers(&api);
 
     CheckReplayData(&api);
+    CheckWheelButton(&api);
 
     CheckTypedArguments();
 

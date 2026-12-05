@@ -95,6 +95,38 @@ Esc stays open after the click, so clicks on an ImGui window opened from it woul
 Capture input while ImGui uses it, not for as long as the window is open (R28,
 [api-map.md](api-map.md#imgui-window-input)).
 
+## Put a per-trooper toggle on the trooper wheel
+`AddWheelButton` (API 4) in init. The loader makes the button on the wheel the player gets by right-clicking a trooper
+or its waypoint, shares its 3 slots and a "..." panel among all plugins, and asks `getState` which look to show for
+that trooper whenever the wheel opens and every frame while it's open. No GUI XML, no hook on `OpenWaypointMenu`, no
+re-sync after a hotkey:
+```cpp
+// in DK2ML_PluginInit (R11); icons are 64x64 textures in mod\textures\hud\ (or label = "LR" instead)
+static const DK2ML_WheelState kLooks[] = {
+    {"data/textures/hud/mymod_off_normal.dds", "data/textures/hud/mymod_off_hover.dds", nullptr,
+     "My toggle: off. Click to turn it on for this trooper", 1},
+    {"data/textures/hud/mymod_on_normal.dds", "data/textures/hud/mymod_on_hover.dds", nullptr,
+     "My toggle: on. Click to turn it off for this trooper", 1},
+    {"data/textures/hud/mymod_none.dds", nullptr, nullptr, "My toggle: this trooper can't use it", 0}, // not clickable
+};
+DK2ML_WheelButton b = {sizeof(b)};
+b.key = "author.mymod.toggle"; // keep it: the player's slot pick is saved under it
+b.name = "My toggle";          // shown in the Modloader screen's slot pickers
+b.states = kLooks;
+b.stateCount = 3;
+b.getState = [](uint32_t trooper, void*) {
+    if (!g_enabled || trooper == 0) {
+        return -1; // not on this trooper's wheel: takes no slot
+    }
+    return !CanUse(trooper) ? 2 : (IsOn(trooper) ? 1 : 0);
+};
+b.onClick = [](uint32_t trooper, void*) { Toggle(trooper); }; // the wheel stays open; getState runs again
+dk2ml::AddWheelButton(api, b);
+```
+Declare `DK2ML_PLUGIN_MANIFEST(4, ...)`, or check the result: on an older loader `AddWheelButton` returns false (logged)
+and the rest of the plugin works. `trooperId` is the entity id the wheel is for (`sActionWP::ownerId` of the clicked
+waypoint). `getState` runs every frame while the wheel is open: keep it to a lookup, no logging.
+
 ## Put a button into another game menu
 The XML item goes in `mod\gui\<file>.xml` with a prefixed name (R18). An item has one parent, so move it every frame
 it isn't in the target yet:

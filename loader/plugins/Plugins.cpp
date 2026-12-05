@@ -235,6 +235,7 @@ void DisableHooksOf(HMODULE owner)
     Interfaces_FaultOwner(owner);  // its tables point into switched-off code
     Gui_FaultOwner(owner);         // GUI callbacks inert, input capture released
     Replays_FaultOwner(owner);     // no more replay data saves or loads
+    Wheel_FaultOwner(owner);       // its wheel buttons hide, getState no longer runs
 }
 
 // Switched off for the session. Their threads may still call the API, so CreateSafeHook and EnableHook refuse them.
@@ -276,9 +277,12 @@ void OnSafeHookFault(HMODULE owner, DWORD, void*)
     MarkStatus(owner, ModStatus::Crashed);
 }
 
-// Events.cpp or GuiThunks.cpp already logged it
+// Events.cpp, GuiThunks.cpp, Replays.cpp or Wheel.cpp already logged it
 void OnEventCrash(HMODULE owner)
 {
+    if (!owner) {
+        return; // one of the loader's own GUI callbacks (the wheel's "..."): GuiThunks.cpp made it inert
+    }
     LogF("%ls was switched off for this session (the game continues without it)", ModuleFileName(owner).c_str());
     SwitchOff(owner);
     MarkStatus(owner, ModStatus::Crashed);
@@ -679,6 +683,15 @@ __declspec(noinline) DK2ML_Status Api_AddMenuButton(const DK2ML_MenuButton* butt
     return MenuButtons_Add(owner, button);
 }
 
+__declspec(noinline) DK2ML_Status Api_AddWheelButton(const DK2ML_WheelButton* button)
+{
+    HMODULE owner = Callers_Resolve(_ReturnAddress());
+    if (!owner) {
+        return UnknownCaller("AddWheelButton", _ReturnAddress());
+    }
+    return Wheel_Add(owner, button);
+}
+
 __declspec(noinline) DK2ML_Status Api_AddReplayData(const DK2ML_ReplayData* data)
 {
     HMODULE owner = Callers_Resolve(_ReturnAddress());
@@ -710,7 +723,7 @@ void* Api_GetGameWindow()
 }
 
 // positional: a new DK2ML_API field without an entry here would be NULL
-static_assert(sizeof(DK2ML_API) == offsetof(DK2ML_API, IsReplaying) + sizeof(void*),
+static_assert(sizeof(DK2ML_API) == offsetof(DK2ML_API, AddWheelButton) + sizeof(void*),
               "DK2ML_API grew: add the new fields");
 const DK2ML_API g_api = {
     DK2ML_API_VERSION,
@@ -752,6 +765,7 @@ const DK2ML_API g_api = {
     Api_AddReplayData,
     Api_ReplayWrite,
     Api_IsReplaying,
+    Api_AddWheelButton,
 };
 
 // --- loading ---
@@ -1067,6 +1081,7 @@ void SetLoaderCallbacks()
     Events_SetCrashCallback(OnEventCrash);
     Gui_SetCrashCallback(OnEventCrash); // GuiThunks.cpp already logged it
     Replays_SetCrashCallback(OnEventCrash);
+    Wheel_SetCrashCallback(OnEventCrash);
 }
 
 // Only the player's own mod folders load without asking. Compared after resolving links: a junction can't fake local.
@@ -1207,6 +1222,7 @@ void SetRegistrationOpen(bool open)
     Events_SetOpen(open);     // subscriptions, like options, only during init
     Interfaces_SetOpen(open); // published only now, looked up only after
     Replays_SetOpen(open);
+    Wheel_SetOpen(open);
 }
 
 // One copy per plugin file name: a duplicate would hook everything twice and share one GetConfigDir.
@@ -1440,6 +1456,10 @@ void Plugins_CrashMods(CrashText* out)
 
 void Plugins_OnOptionCrash(HMODULE owner)
 {
+    if (!owner) {
+        LogF("the loader crashed in one of its own settings on the Modloader screen");
+        return;
+    }
     LogF("%ls crashed in an option callback and was switched off for this session", ModuleFileName(owner).c_str());
     SwitchOff(owner);
     MarkStatus(owner, ModStatus::Crashed);

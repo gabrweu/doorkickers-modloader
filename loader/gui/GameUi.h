@@ -165,6 +165,21 @@ struct ModListNames {
     bool ok;
 };
 
+// The trooper wheel (AddWheelButton, Wheel.cpp): resolved only if a plugin added a wheel button.
+struct WheelNames {
+    void* openWaypointMenu; // GameGUI::OpenWaypointMenu(this, const ActionWP_Client* wp, eOpenWaypointsType): hooked
+    int32_t wpAction;       // ActionWP_Client::m_action (sActionWP)
+    int32_t actionOwner;    // sActionWP::ownerId: the trooper's entity id
+    bool ok;
+
+    // optional, so the "..." panel stays on screen
+    int32_t itemOrigin;     // GUI::Item::m_localOrigin (Vector2, from the parent's center)
+    int32_t itemAlign;      // GUI::Item::m_alignFlags (0: centered, the origin is from the GUI's center)
+    int32_t managerWidth;   // GUIManager::m_width
+    int32_t managerHeight;  // GUIManager::m_height
+    bool screenOk;
+};
+
 extern Functions fn;
 extern Offsets off;
 extern Globals globals;
@@ -172,6 +187,7 @@ extern EventNames ev;
 extern KitNames kit;
 extern ServiceNames svc;
 extern ModListNames modList;
+extern WheelNames wheel;
 
 // Without it the loader re-reads options.xml.
 bool ResolveModList();
@@ -181,6 +197,8 @@ bool ActiveModPaths(std::vector<std::string>* out);
 // A missing name disables only its service.
 bool ResolveKit();
 void ResolveServices();
+// Logs what's missing. wheel.ok: the wheel buttons can work; wheel.screenOk: the panel can flip to stay on screen.
+void ResolveWheel();
 // From the save functions' code: no game variable holds it. 0 if not found.
 uint32_t FindGameVersion();
 // Return address of RenderStats' PrintText_varg(..., "v%s", "1.12") call (the menus' version label). 0 if not found.

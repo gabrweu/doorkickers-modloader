@@ -30,6 +30,9 @@ Symptom → cause → fix. Exact output strings are in code spans. `<...>` marks
 | `[dry run] PROBLEM: GetInterface("<n>") during init always returns NULL` | lookup during init | Look it up from `PLUGINS_LOADED` on |
 | `[dry run] PROBLEM: AddTask(NULL)` | NULL task function | Pass a function |
 | `[dry run] PROBLEM: manifest ...` | the manifest is malformed or needs a newer API | Use `DK2ML_PLUGIN_MANIFEST(1, ...)` with a non-empty name |
+| `[dry run] PROBLEM: AddWheelButton "<key>": <reason>` | an invalid wheel button (see the reason) | Fix per [api-map.md](api-map.md#gui): `structSize`, a key, a name, 1–8 states each with an icon or label, `getState` and `onClick` |
+| `[dry run] PROBLEM: AddWheelButton("<key>"): added twice` | the same key twice | One key per button |
+| `[dry run] WARNING: this game build lacks the wheel names: its wheel buttons never show` | `GameGUI::OpenWaypointMenu`, `ActionWP_Client::m_action` or `sActionWP::ownerId` is missing | Report it (game update); the rest of the plugin works |
 | `[dry run] <n> GUI kit call(s) during init: there is no GUI yet (use GUI_LOADED)` | GUI kit used in init (R12) | Move it to a `GUI_LOADED` or `FRAME` handler |
 | `<N> required and <M> optional name(s) not found in this game build (listed above)` | a summary of `missing ...` lines | Fix each line above it |
 | `plugin init returned <N>`, N ≠ 0, no `missing` lines | a step in init failed (a hook or subscription) | Find which `return N`. The `[dk2ml]` lines above say why |

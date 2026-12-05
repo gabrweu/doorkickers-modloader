@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dk2ml VERSION 2.0.2 LANGUAGES C CXX ASM_MASM RC)
+project(dk2ml VERSION 2.1.0 LANGUAGES C CXX ASM_MASM RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,6 +66,9 @@ add_library(dk2ml SHARED
     # plugins' Esc-menu buttons (AddMenuButton)
     loader/gui/menubuttons/MenuButtons.cpp
     loader/gui/menubuttons/MenuButtonsXml.cpp
+    # plugins' trooper-wheel buttons (AddWheelButton)
+    loader/gui/wheel/Wheel.cpp
+    loader/gui/wheel/WheelXml.cpp
     # Workshop consent, crash reports
     loader/safety/Consent.cpp
     loader/safety/CrashReport.cpp
@@ -79,7 +82,7 @@ add_executable(symtest tools/SymTest.cpp loader/core/Symbols.cpp loader/core/Sym
     loader/core/Log.cpp loader/proxy/RealDbgHelp.cpp
     loader/gui/GameUi.cpp loader/plugins/OptionCheck.cpp loader/plugins/Events.cpp loader/plugins/Interfaces.cpp
     loader/plugins/Replays.cpp loader/safety/Consent.cpp loader/gui/menubuttons/MenuButtonsXml.cpp
-    loader/gui/nativemods/NativeModsScreenXml.cpp)
+    loader/gui/wheel/WheelXml.cpp loader/gui/nativemods/NativeModsScreenXml.cpp)
 target_include_directories(symtest PRIVATE include loader)
 target_link_libraries(symtest PRIVATE psapi bcrypt shell32 user32)
 target_compile_definitions(symtest PRIVATE UNICODE _UNICODE)
@@ -125,6 +128,12 @@ add_library(template_plugin SHARED template/src/Plugin.cpp)
 target_include_directories(template_plugin PRIVATE include)
 target_compile_definitions(template_plugin PRIVATE UNICODE _UNICODE)
 target_link_libraries(template_plugin PRIVATE user32)
+
+# the trooper wheel's generated XML (with the screen's and the Esc-menu buttons'), AddWheelButton's rules, slot order
+# with the player's picks and the layout, the "..." panel included
+add_executable(wheeltest tests/WheelTest.cpp loader/gui/wheel/WheelXml.cpp loader/gui/nativemods/NativeModsScreenXml.cpp
+    loader/gui/menubuttons/MenuButtonsXml.cpp)
+target_include_directories(wheeltest PRIVATE include loader)
 
 # include/dk2ml.hpp against a fake API
 add_executable(hpptest tests/HppTest.cpp)
@@ -187,7 +196,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CrashPlugin.cpp)
 endif()
 
 # ctest --test-dir build runs these; symtest needs the game
-foreach(test hooktest consenttest screentest hpptest eventstest replaystest crashtest guitest symbolpacktest
-    symporttest)
+foreach(test hooktest consenttest screentest wheeltest hpptest eventstest replaystest crashtest guitest
+    symbolpacktest symporttest)
     add_test(NAME ${test} COMMAND ${test} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endforeach()

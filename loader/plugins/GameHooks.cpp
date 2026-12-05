@@ -301,7 +301,8 @@ void GameHooks_Init()
              "itself, the frame tick never runs");
     }
     bool guiLoad = ev.guiLoaded && GameHooks_Install(ev.guiLoad, GuiLoadPre, GuiLoadPost, "GUIManager::Load");
-    Menu_Init(frame && guiLoad);
+    bool menu = Menu_Init(frame && guiLoad);
+    Wheel_Init(menu); // plugins' wheel buttons ride in the menu's merged document
 
     bool mapLoadedWanted = ev.mapLoaded && Events_Wanted(DK2ML_EVENT_MAP_LOADED);
     bool mapLoaded = mapLoadedWanted &&
