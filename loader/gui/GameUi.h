@@ -65,10 +65,11 @@ struct EventNames {
     void* cameraSetDefaults; // resets the view camera on every map load
 
     // ImGui::Render (so FRAME) runs only once ImGui is initialized. 1.12 initialized it at startup; 1.13
-    // does only in dev mode (Options::devMode), so the loader does it itself from GameClient::Render, which
-    // calls ImGui::Render. ImGui_Init reads the game's fonts, which some builds load only after the first
-    // frames: the loader waits for them.
-    void* clientRender; // GameClient::Render, every frame
+    // does only in dev mode (Options::devMode), so the loader does it itself from GameClient::Update, which
+    // reaches ImGui::Render (1.13/1.14 through GameClient::Render; 1.15 inlines Render into Update, leaving the
+    // standalone Render one rare caller). ImGui_Init reads the game's fonts, which some builds load only after
+    // the first frames: the loader waits for them.
+    void* clientUpdate; // GameClient::Update, every frame
     void (*imguiInit)(); // ImGui_Init: no arguments; returns at once if already done
     bool* imguiIsInit; // g_isInit
     void** fontManager; // CFontManager::mInstance: NULL until the fonts load

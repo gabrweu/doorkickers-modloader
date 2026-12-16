@@ -581,10 +581,10 @@ void CheckEvents()
         printf("events: Camera::SetDefaults is FOLDED with other functions, see above\n");
     }
     // the frame tick needs ImGui initialized; 1.13 does it only in dev mode, so the loader does it from here
-    printf("ImGui init (GameClient::Render, ImGui_Init, g_isInit, CFontManager fonts): %s\n",
+    printf("ImGui init (GameClient::Update, ImGui_Init, g_isInit, CFontManager fonts): %s\n",
            OkOrMissing(ev.imguiInitAvailable));
-    if (ev.clientRender && Symbols_WarnIfShared(ev.clientRender, "loader") > 1) {
-        printf("ImGui init: GameClient::Render is FOLDED with other functions, see above\n");
+    if (ev.clientUpdate && Symbols_WarnIfShared(ev.clientUpdate, "loader") > 1) {
+        printf("ImGui init: GameClient::Update is FOLDED with other functions, see above\n");
     }
 }
 

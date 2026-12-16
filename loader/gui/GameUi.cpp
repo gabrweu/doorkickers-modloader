@@ -120,7 +120,7 @@ void ResolveEvents()
     ev.clientState = field("GameClient", "m_state");
     ev.clientCamera = field("GameClient", "m_camera");
     ev.cameraSetDefaults = sym("Camera::SetDefaults");
-    ev.clientRender = sym("GameClient::Render");
+    ev.clientUpdate = sym("GameClient::Update");
     ev.imguiInit = reinterpret_cast<void (*)()>(sym("ImGui_Init"));
     ev.imguiIsInit = static_cast<bool*>(sym("g_isInit"));
     ev.fontManager = static_cast<void**>(sym("CFontManager::mInstance"));
@@ -129,7 +129,7 @@ void ResolveEvents()
 
     ev.frame = ev.imguiRender != nullptr;
     ev.imguiInitAvailable =
-        ev.clientRender && ev.imguiInit && ev.imguiIsInit && ev.fontManager && ev.fontList >= 0 && ev.fontCount >= 0;
+        ev.clientUpdate && ev.imguiInit && ev.imguiIsInit && ev.fontManager && ev.fontList >= 0 && ev.fontCount >= 0;
     ev.guiLoaded = ev.guiLoad != nullptr;
     ev.state = ev.frame && ev.gameClient && ev.clientState >= 0;
     ev.mapLoaded = ev.gameClient && ev.clientCamera >= 0 && ev.cameraSetDefaults;
