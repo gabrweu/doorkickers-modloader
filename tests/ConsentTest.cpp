@@ -99,7 +99,7 @@ Paths SetUp()
 
 void TestIniAndTitles(const Paths& p)
 {
-    Consent_EnsureIni(p.ini);
+    Consent_EnsureIni(p.ini, false);
     Expect("default dk2ml.ini is created", GetFileAttributesW(p.ini.c_str()) != INVALID_FILE_ATTRIBUTES);
     Expect("default ini keeps the loader enabled", GetPrivateProfileIntW(L"loader", L"enabled", 0, p.ini.c_str()) == 1);
     Expect("mod title is read from mod.xml", Consent_ModTitle(p.mod) == L"Test Mod");
@@ -301,11 +301,15 @@ void TestSeveralItems(const Paths& p)
     d = Decide(p.ini, {item, other}, false);
     Expect("all answered: no prompt", d.prompts == 0 && d.load == std::vector<bool>({true, true}));
 
-    std::wstring text = Consent_PromptText(g_lastPending);
+    std::wstring text = Consent_PromptText(g_lastPending, false);
     bool namesBoth = text.find(L"\"Test Mod\"  (updated)  workshop item 123456") != std::wstring::npos &&
                      text.find(L"\"Other\"  (new)  workshop item 777") != std::wstring::npos;
     Expect("prompt text: each item's title, new or updated, and id", namesBoth);
     Expect("prompt text: the warning", text.find(L"full access to your PC") != std::wstring::npos);
+    std::wstring sandboxed = Consent_PromptText(g_lastPending, true);
+    Expect("prompt text: the sandbox warning", sandboxed.find(L"full access to your PC") == std::wstring::npos &&
+                                                   sandboxed.find(L"runs in a sandbox") != std::wstring::npos &&
+                                                   sandboxed.find(L"authors you trust") != std::wstring::npos);
     Expect("prompt text: the two choices",
            text.find(L"Continue: ") != std::wstring::npos && text.find(L"Quit: close the game") != std::wstring::npos);
 
@@ -322,11 +326,32 @@ void TestSeveralItems(const Paths& p)
     for (int i = 0; i < 20; ++i) {
         many.push_back({std::to_wstring(1000 + i), L"Mod " + std::to_wstring(i), otherNative});
     }
-    std::wstring long_ = Consent_PromptText(many);
+    std::wstring long_ = Consent_PromptText(many, false);
     bool cutWithCount = long_.find(L"\"Mod 14\"") != std::wstring::npos &&
                         long_.find(L"\"Mod 15\"") == std::wstring::npos &&
                         long_.find(L"and 5 more") != std::wstring::npos;
     Expect("prompt text: a long list is cut with a count", cutWithCount);
+}
+
+// the sandboxed and the normal game each have their own dk2ml.ini
+void TestTwoInis(const Paths& p)
+{
+    Expect("this test isn't in the sandbox", !Sandbox_Active());
+    Expect("default ini blocks plugins outside the sandbox",
+           GetPrivateProfileIntW(L"loader", L"allow_unsandboxed", 7, p.ini.c_str()) == 0);
+
+    std::wstring sandboxed = p.base + L"sandboxed.ini";
+    Consent_EnsureIni(sandboxed, true);
+    Expect("sandboxed default ini: enabled", GetPrivateProfileIntW(L"loader", L"enabled", 7, sandboxed.c_str()) == 1);
+    Expect("sandboxed default ini: no allow_unsandboxed",
+           GetPrivateProfileIntW(L"loader", L"allow_unsandboxed", 7, sandboxed.c_str()) == 7);
+
+    // mods can write to the game's save folder, so the normal game's ini must be outside it
+    std::wstring save = Plugins_SaveDir();
+    std::wstring ini = Loader_IniPath();
+    Expect("normal ini: found", !save.empty() && !ini.empty());
+    Expect("normal ini: outside the save folder", _wcsnicmp(ini.c_str(), save.c_str(), save.size()) != 0);
+    Expect("log folder: in the save folder", Loader_DataDir() == save + L"dk2ml\\");
 }
 
 // which DLLs are plugins: from the export table, without running anything
@@ -347,11 +372,12 @@ void TestPluginDetection(const Paths& p)
     std::wstring empty = p.base + L"empty.dll";
     WriteFile(empty, "");
 
-    Expect("the example plugin is a plugin", Consent_IsPlugin(buildDir + L"example_plugin.dll"));
-    Expect("a DLL without DK2ML_PluginInit is not", !Consent_IsPlugin(std::wstring(sys) + L"\\version.dll"));
-    Expect("a 32-bit DLL is not", !Consent_IsPlugin(std::wstring(wow) + L"\\version.dll"));
-    Expect("a broken file named .dll is not", !Consent_IsPlugin(junk) && !Consent_IsPlugin(empty));
-    Expect("a missing file is not", !Consent_IsPlugin(p.base + L"missing.dll"));
+    Expect("the example plugin is a plugin", Consent_ReadPlugin(buildDir + L"example_plugin.dll", nullptr));
+    Expect("a DLL without DK2ML_PluginInit is not", !Consent_ReadPlugin(std::wstring(sys) + L"\\version.dll", nullptr));
+    Expect("a 32-bit DLL is not", !Consent_ReadPlugin(std::wstring(wow) + L"\\version.dll", nullptr));
+    Expect("a broken file named .dll is not",
+           !Consent_ReadPlugin(junk, nullptr) && !Consent_ReadPlugin(empty, nullptr));
+    Expect("a missing file is not", !Consent_ReadPlugin(p.base + L"missing.dll", nullptr));
     Expect("checking didn't load it as a module", GetModuleHandleW(L"example_plugin.dll") == nullptr);
 
     // DK2ML_PluginManifest, read from the same mapping
@@ -421,6 +447,7 @@ int main()
     std::wstring f1 = TestFingerprints(p);
     TestRememberedAnswers(p, f1);
     TestSeveralItems(p);
+    TestTwoInis(p);
     TestPluginDetection(p);
     TestDllClashes(p);
 

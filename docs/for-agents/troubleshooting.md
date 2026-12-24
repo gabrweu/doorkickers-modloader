@@ -37,10 +37,12 @@ Symptom → cause → fix. Exact output strings are in code spans. `<...>` marks
 ## Plugin doesn't load (`dk2ml.log`)
 | Log | Cause | Fix |
 |---|---|---|
-| no `dk2ml.log` in the game folder | the loader isn't installed | The human copies `dk2ml.dll` and `dbghelp.dll` into the game folder |
+| no `dk2ml.log` in `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml` | the loader isn't installed. If only `dbghelp.dll` is, the log says `dk2ml.dll did not load` | The human copies `dk2ml.dll` and `dbghelp.dll` into the game folder |
 | `DoorKickers2.pdb did not load ...`, then `no symbol pack for this build either (...)` and `symbols unavailable, no plugins loaded` | a game update shipped without a matching `DoorKickers2.pdb` | [A game update without its PDB](#a-game-update-without-its-pdb) |
 | no `frame: ticking` line (and no `menu: button attached ...`, no plugin HUD or Esc-menu buttons, no plugin ImGui windows) | the frame tick (`ImGui::Render`) isn't running: ImGui wasn't initialized. Since 1.13 the game initializes it only in dev mode, and the loader does it from `GameClient::Update` once the game's fonts are loaded (`ImGui_Init` reads them). It used to hook `GameClient::Render`, which 1.15 inlines into `Update`. If a build inlines the hooked function into its per-frame caller, the init never runs | Look for the `frame: ...` lines and `cannot hook GameClient::Update`. `symtest` prints `ImGui init: ok/MISSING`. Check that the hooked function still runs every frame: list the inline sites (`llvm-pdbutil dump -symbols`, `inlinee =`) and the direct callers. A `pre callback crashed` on `GameClient::Update` inside `ImGui_Init` means it ran before the fonts: check `CFontManager::mInstance` and `m_lFonts` |
 | `symbol pack: ported from an older build ...` | the names come from a pack symport made, not from the game's PDB | Expected after such an update. A plugin that misbehaves only in this build may have a name symport got wrong: check its names in symport's report |
+| `not in the sandbox: no plugins loaded ...` | the game was started with the normal `DoorKickers2.exe` | The human starts `DoorKickers2_sandbox.exe`. Developers can set `allow_unsandboxed=1` ([workflow.md](workflow.md#4-in-game-the-human) has the risk) |
+| no log line: the game's main menu says to run `DoorKickers2_sandbox.exe` | since 1.16 the game shows this whenever `dk2ml.dll` is loaded outside the sandbox, also with `allow_unsandboxed=1` and with no plugins | Expected. "Restart in sandbox" restarts the game there; closing the message keeps playing |
 | no line mentioning the plugin | the mod isn't enabled in the Mods menu, or the DLL isn't in `<mod>\native\` | Enable it, check the install path, restart the game |
 | `<mod title>: enabled in the Mods menu after the game started: its native code loads at the next start` | enabled mid-session | Restart the game |
 | `<dir> has DLLs but none exports DK2ML_PluginInit ...` | the export is missing | `DK2ML_EXPORT int DK2ML_PluginInit(...)` |
@@ -49,11 +51,11 @@ Symptom → cause → fix. Exact output strings are in code spans. `<...>` marks
 | `not loading <path>: a plugin named <file> is already loaded from <dir>` | another mod has the same DLL name | Rename the project (R17) |
 | `not loading <path>: it needs plugin API <n>, ...` | the manifest's `minApiVersion` is above the installed loader's | Lower it to the loader's API version, or the human updates the loader |
 | `skipping the native code in <dir>: neither one of your mod folders nor a Door Kickers 2 Workshop item` | installed somewhere the loader doesn't trust | Install with `.\tools\install.ps1` (to `mods_upload`) |
-| `player chose Quit at the Workshop prompt (...): closing the game, nothing saved` | the player chose Quit; the game closed before any plugin loaded | Start again and choose Continue, or unsubscribe, or set `enabled=0` in `<game>\dk2ml.ini` and disable the mod in the Mods menu |
+| `player chose Quit at the Workshop prompt (...): closing the game, nothing saved` | the player chose Quit; the game closed before any plugin loaded | Start again and choose Continue, or unsubscribe, or set `enabled=0` in `dk2ml.ini` ([where](workflow.md#5-logs-and-reports)) and disable the mod in the Mods menu |
 | `<path> init returned <N>; its hooks are switched off` | init returned non-zero | Run the dry run, which shows why |
 | `<path> crashed during init (exception 0x<code>)` | crash in init, often a null binding or GUI or game access in init | Dry run. Don't touch game objects in init (R12) |
 | `<path> looked up <N> name(s) this game build doesn't have...` | missing names in game | [After a game update](#after-a-game-update) |
-| game shows a message box and starts unmodded | crash in the plugin's `DllMain` or in the loader | Keep `DllMain` empty. The last `loading <path>` line names the DLL. `enabled=0` under `[loader]` in `<game>\dk2ml.ini` starts the game without plugins |
+| game shows a message box and starts unmodded | crash in the plugin's `DllMain` or in the loader | Keep `DllMain` empty. The last `loading <path>` line names the DLL. `enabled=0` under `[loader]` in `dk2ml.ini` ([where](workflow.md#5-logs-and-reports)) starts the game without plugins |
 
 ## Wrong behavior in game
 | Symptom | Cause | Fix |

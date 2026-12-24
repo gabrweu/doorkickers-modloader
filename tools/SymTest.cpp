@@ -633,6 +633,8 @@ void CheckServices()
         }
     }
 
+    bool labelOk = svc.printTextVarg && gameui::FindVersionLabelCall();
+    printf("version label: %s\n", OkOrMissing(labelOk));
     printf("game version: %u\n", gameui::FindGameVersion());
 }
 

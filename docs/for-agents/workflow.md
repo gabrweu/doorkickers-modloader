@@ -54,16 +54,20 @@ at exit 0 (R12). Fixes for each line are in [troubleshooting.md](troubleshooting
 
 ## 4. In game (the human)
 Ask the human to:
-1. Enable the mod once in the game's Mods menu. A mod enabled after the game started loads its code only at the next start, so restart the game through Steam after enabling it.
+1. Enable the mod once in the game's Mods menu. A mod enabled after the game started loads its code only at the next start, so after enabling it, quit and start `DoorKickers2_sandbox.exe` in the game folder (Steam must be running). From the normal exe, **Sandbox** in the loader's prompt or "Restart in sandbox" in the main menu does the same. The normal `DoorKickers2.exe` loads no plugins, unless the human sets `allow_unsandboxed=1` under `[loader]` in `%LOCALAPPDATA%\KillHouseGames\dk2ml.ini`. That gives every plugin full access to the PC, including a DLL a sandboxed mod left in `mods_upload`: never set it yourself.
 2. Reproduce the behavior. The main menu's **Modloader** screen shows whether each plugin loaded, and why not.
-3. Close the game and share the relevant lines of `<game folder>\dk2ml.log`, or the whole file.
+3. Close the game and share the relevant lines of `<log folder>\dk2ml.log` (section 5), or the whole file.
 
 ## 5. Logs and reports
+`<log folder>` is `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`, in the sandbox or not. The loader writes nothing to the game folder, which is read-only in the sandbox.
+
 | File | Contents |
 |---|---|
-| `<game folder>\dk2ml.log` | This session's loader log. Plugin `Log` lines read `[hh:mm:ss.mmm] [<name>.dll] message`. |
-| `<game folder>\dk2ml.prev.log` | The previous session's log. |
-| `<game folder>\dk2ml-crash-<date>-<time>.log` | Unhandled-crash report: the faulting mod, the stack, registers, the mod list. Plugin frames show as `<name>.dll+0x1234`. The 10 newest are kept. |
+| `<log folder>\dk2ml.log` | This session's loader log. Plugin `Log` lines read `[hh:mm:ss.mmm] [<name>.dll] message`. |
+| `<log folder>\dk2ml.prev.log` | The previous session's log. |
+| `<log folder>\dk2ml-crash-<date>-<time>.log` | Unhandled-crash report: the faulting mod, the stack, registers, the mod list. Plugin frames show as `<name>.dll+0x1234`. The 10 newest are kept. |
+| `<log folder>\dk2ml.ini` | The sandboxed game's settings and Workshop answers. |
+| `%LOCALAPPDATA%\KillHouseGames\dk2ml.ini` | The same for the normal game, plus `allow_unsandboxed`. Sandboxed mods can't write there. |
 | `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\log.txt` | The game's own log. GUI XML errors appear here. |
 | `symtest.log` (current directory) | symtest's log, the same `[dk2ml]` lines it prints. |
 

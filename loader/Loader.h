@@ -105,6 +105,19 @@ uintptr_t SafeHook_PostEntryAddress();
 int SafeHook_PostFrames(SafeHookPostFrame* out, int max); // this thread's, innermost first
 int SafeHook_OwnersOfTry(void* target, HMODULE* out, int max); // -1 if the lock is busy (never waits)
 
+// --- Paths.cpp ---
+// All empty if %LOCALAPPDATA% is unknown: then no files, never the game folder.
+std::wstring Plugins_SaveDir(); // %LOCALAPPDATA%\KillHouseGames\DoorKickers2\, the game's own
+std::wstring Loader_DataDir(); // <save>\dk2ml\, created: the log and crash reports, in the sandbox or not
+// dk2ml.ini: in Loader_DataDir in the sandbox. Outside it, in KillHouseGames\, which the sandbox can't write: a mod must
+// not be able to allow itself out of the sandbox.
+std::wstring Loader_IniPath();
+const wchar_t* Loader_IniShown(bool sandboxed); // that path as players can open it, with %LOCALAPPDATA%
+
+// --- Sandbox.cpp ---
+bool Sandbox_Active(); // the game runs in an AppContainer; false if that can't be told
+bool Sandbox_Launch(const std::wstring& launcher, const std::wstring& gameDir); // false: didn't start (logged)
+
 // --- Consent.cpp ---
 // Which mod folders may run code; Workshop permission per version of the native folder
 enum class ModSource { Local, Workshop, Unknown };
@@ -139,8 +152,8 @@ std::wstring Consent_WorkshopRoot(const std::wstring& canonicalGameDir);
 ModSource Consent_Classify(const std::wstring& canonicalDir, const std::vector<std::wstring>& localRoots,
                            const std::wstring& workshopRoot, std::wstring* workshopId);
 
-bool Consent_IsPlugin(const std::wstring& dllPath); // exports DK2ML_PluginInit; nothing runs
-bool Consent_ReadPlugin(const std::wstring& dllPath, PluginManifest* manifest); // plus its manifest
+// exports DK2ML_PluginInit; nothing runs. manifest: optional
+bool Consent_ReadPlugin(const std::wstring& dllPath, PluginManifest* manifest);
 std::string Consent_ManifestLine(const PluginManifest& m); // "\"Name\" 1.0 by Author", "" without a manifest
 
 // recursive; false if unreadable/too big/links
@@ -176,12 +189,16 @@ struct EnabledDiff {
 EnabledDiff Consent_DiffEnabled(const std::vector<std::wstring>& known, const std::vector<std::wstring>& now);
 
 bool Consent_Prompt(const std::vector<ConsentRequest>& pending); // the real dialog
-std::wstring Consent_PromptText(const std::vector<ConsentRequest>& pending); // consenttest
-// Checks fingerprints against dk2ml.ini [workshop] (<id>=allow:<fp>); one prompt for the new and changed items.
+std::wstring Consent_PromptText(const std::vector<ConsentRequest>& pending, bool sandboxed); // consenttest
+// Plugins are blocked outside the sandbox. launcherExists: the game has DoorKickers2_sandbox.exe; OpenSandbox is
+// offered only then.
+enum class SandboxChoice { OpenSandbox, Continue, Quit };
+SandboxChoice Consent_PromptUnsandboxed(bool launcherExists);
+// Checks fingerprints against the ini's [workshop] (<id>=allow:<fp>); one prompt for the new and changed items.
 // Continue saves each and returns true; Quit saves nothing and returns false. load: per item.
 bool Consent_DecideAll(const std::wstring& ini, std::vector<ConsentRequest>& items, ConsentPromptFn prompt,
                        std::vector<bool>* load);
-void Consent_EnsureIni(const std::wstring& ini); // writes the default if missing
+void Consent_EnsureIni(const std::wstring& ini, bool sandboxed); // writes the default if missing
 
 // --- OptionCheck.cpp ---
 // AddOption's rules, also used by symtest's dry run
@@ -238,17 +255,15 @@ struct OptionEntry {
 };
 
 void Plugins_LoadAll(const std::wstring& gameDir);
+bool Plugins_AnyEnabled(const std::wstring& gameDir); // enabled mods or mods_native have plugins; nothing runs
 // Each GUI load (main thread): applies Mods-menu changes. gameList: the game's active folders (null: re-read
 // options.xml). Unlisted running mods switch off; newly listed ones load next start.
 void Plugins_SyncEnabled(const std::vector<std::string>* gameList);
 bool Plugins_ModListFromFile(); // the last sync re-read options.xml (no game list in this build)
 bool Plugins_RestartNeeded(); // mods turned on or off since start
-const DK2ML_API* Plugins_Api();
 std::vector<ModEntry>& Plugins_Mods(); // main thread only
 std::vector<OptionEntry*>& Plugins_Options(); // in the order added
 void Plugins_OnOptionCrash(HMODULE owner);
-const std::wstring& Plugins_Ini(); // dk2ml.ini
-std::wstring Plugins_SaveDir(); // %LOCALAPPDATA%\KillHouseGames\DoorKickers2\ (empty if unknown)
 void Plugins_LogSharedHooks(); // after startup: functions hooked by several modules
 
 // crash report (CrashHelpers), alloc-free: the mod owning an address; the plugins section
@@ -276,7 +291,6 @@ void Events_FaultOwner(HMODULE owner); // no more events to it
 void Events_Dispatch(DK2ML_EventType type, void* gameClient, int64_t oldState, int64_t newState);
 void Events_Frame(void* gameClient, int64_t state); // STATE_CHANGED if changed, then FRAME
 void Events_LogSubscribers();
-std::vector<std::string> Events_TypesOf(HMODULE owner); // "FRAME", ...
 
 // GUI events (SubscribeGuiEvent) by game event id, delivered by GuiKit.cpp's consumer
 const char* Events_CheckGui(uint32_t id, DK2ML_EventFn fn); // nullptr if valid, else why not
@@ -298,7 +312,6 @@ const char* Interfaces_Check(const char* name, const void* table); // nullptr if
 DK2ML_Status Interfaces_Publish(HMODULE owner, const char* name, uint32_t version, const void* table);
 const void* Interfaces_Get(HMODULE caller, const char* name, uint32_t minVersion, uint32_t* versionOut);
 void Interfaces_FaultOwner(HMODULE owner); // GetInterface stops returning its tables
-void Interfaces_Of(HMODULE owner, std::vector<std::string>* published, std::vector<std::string>* used);
 void Interfaces_Log();
 
 // --- Replays.cpp ---
@@ -334,8 +347,8 @@ void Replays_OnReplayStartPre(const std::wstring& userDir, const char* path);
 void Replays_OnReplayStartPost();
 
 // --- CrashReport.cpp ---
-// <game>\dk2ml-crash-<time>.log for an unhandled exception, from CreateMiniDump before the game's dump. Dying process:
-// no heap, never waits on a lock.
+// dk2ml-crash-<time>.log in Loader_DataDir for an unhandled exception, from CreateMiniDump before the game's dump.
+// Dying process: no heap, never waits on a lock.
 struct CrashText { // fixed buffer, cut off when full
     char* buf;
     size_t cap, len;
@@ -372,12 +385,9 @@ struct GuiCallbackLayout {
 void Gui_SetCallbackLayout(const GuiCallbackLayout& layout);
 void Gui_SetCrashCallback(void (*onCrash)(HMODULE owner)); // switches the plugin off
 void* Gui_CallbackThunk(HMODULE owner, DK2ML_GuiCallbackFn fn, void* user); // pCallback's value; nullptr if full
-bool Gui_IsThunk(const void* address);
-int Gui_CallbackCount(HMODULE owner); // distinct callbacks
 void Gui_FaultOwner(HMODULE owner); // callbacks go inert, capture released
 DK2ML_Status Gui_SetCapture(HMODULE owner, bool capture);
 bool Gui_AnyCapture();
-bool Gui_Captures(HMODULE owner);
 
 // --- GuiKit.cpp ---
 // DK2ML_API::Gui*, the game-event consumer, the game window and version

@@ -14,7 +14,6 @@ struct Published {
     const void* table;
     HMODULE owner;
     bool faulted;
-    std::vector<HMODULE> users; // plugins that got it
 };
 
 // One lock: lookups come from any thread, switch-offs from any crash site. Nothing calls out under it.
@@ -90,7 +89,7 @@ DK2ML_Status Interfaces_Publish(HMODULE owner, const char* name, uint32_t versio
         return DK2ML_ERROR;
     }
 
-    g_published.push_back({name, version, table, owner, false, {}});
+    g_published.push_back({name, version, table, owner, false});
     return DK2ML_OK;
 }
 
@@ -105,6 +104,7 @@ const void* Interfaces_Get(HMODULE caller, const char* name, uint32_t minVersion
 
     Exclusive lock;
     if (g_open) {
+        // caller: nullptr if Callers.cpp couldn't name the plugin
         if (caller && std::find(g_toldEarly.begin(), g_toldEarly.end(), caller) == g_toldEarly.end()) {
             g_toldEarly.push_back(caller);
             LogF("%ls: GetInterface(\"%.63s\") during init returns NULL: look interfaces up from the PLUGINS_LOADED "
@@ -119,12 +119,6 @@ const void* Interfaces_Get(HMODULE caller, const char* name, uint32_t minVersion
         return nullptr;
     }
 
-    // caller: nullptr if Callers.cpp couldn't name the plugin
-    bool newUser =
-        caller && caller != p->owner && std::find(p->users.begin(), p->users.end(), caller) == p->users.end();
-    if (newUser) {
-        p->users.push_back(caller);
-    }
     if (versionOut) {
         *versionOut = p->version;
     }
@@ -137,19 +131,6 @@ void Interfaces_FaultOwner(HMODULE owner)
     for (auto& p : g_published) {
         if (p.owner == owner) {
             p.faulted = true;
-        }
-    }
-}
-
-void Interfaces_Of(HMODULE owner, std::vector<std::string>* published, std::vector<std::string>* used)
-{
-    Exclusive lock;
-    for (const auto& p : g_published) {
-        if (p.owner == owner) {
-            published->push_back(p.name);
-        }
-        if (std::find(p.users.begin(), p.users.end(), owner) != p.users.end()) {
-            used->push_back(p.name);
         }
     }
 }

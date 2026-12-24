@@ -88,11 +88,11 @@ struct Thunks {
 Thunks MakeThunks()
 {
     void* thunk = Gui_CallbackThunk(kA, Callback, (void*)"a");
-    Expect("a thunk is made", thunk != nullptr && Gui_IsThunk(thunk));
+    Expect("a thunk is made", thunk != nullptr);
     Expect("the same callback again shares it", Gui_CallbackThunk(kA, Callback, (void*)"a") == thunk);
 
     void* other = Gui_CallbackThunk(kA, Callback, (void*)"b");
-    Expect("another user pointer gets its own", other && other != thunk && Gui_CallbackCount(kA) == 2);
+    Expect("another user pointer gets its own", other && other != thunk);
     Expect("NULL fn is refused", Gui_CallbackThunk(kA, nullptr, nullptr) == nullptr);
 
     return {thunk, other};
@@ -124,7 +124,7 @@ void CheckCrashContained(FakeAction& a, int* itemA)
     FakeAction bad = {};
     bad.owner = itemA;
     bad.pCallback = reinterpret_cast<ActionFn>(Gui_CallbackThunk(kB, Crash, nullptr));
-    Expect("a capture is taken", Gui_SetCapture(kB, true) == DK2ML_OK && Gui_AnyCapture() && Gui_Captures(kB));
+    Expect("a capture is taken", Gui_SetCapture(kB, true) == DK2ML_OK && Gui_AnyCapture());
 
     Run(bad);
     Expect("a crashing callback is contained and its plugin switched off once",
@@ -144,7 +144,7 @@ void CheckCaptureAndFault(FakeAction& a)
     Expect("capturing twice is one capture",
            Gui_SetCapture(kA, true) == DK2ML_OK && Gui_SetCapture(kA, true) == DK2ML_OK && Gui_AnyCapture());
     Gui_SetCapture(kA, false);
-    Expect("released with one 0", !Gui_AnyCapture() && !Gui_Captures(kA));
+    Expect("released with one 0", !Gui_AnyCapture());
 
     Gui_FaultOwner(kA);
     Run(a);

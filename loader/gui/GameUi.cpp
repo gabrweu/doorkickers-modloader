@@ -321,7 +321,7 @@ uint32_t VersionIn(const char* function)
     return 0;
 }
 
-// p is `lea r64, [rip+d]` (48/4C 8D, modrm 00 reg 101) to "v%s"
+// p is `lea r64, [rip+d]` (48/4C 8D, modrm 00 reg 101) to exactly "v%s%s"
 bool LeaVersionFormat(const uint8_t* p)
 {
     uint8_t b[7];
@@ -331,8 +331,8 @@ bool LeaVersionFormat(const uint8_t* p)
 
     int32_t d;
     memcpy(&d, b + 3, 4);
-    char text[4] = {};
-    return ReadCode(p + 7 + d, text, sizeof(text)) && memcmp(text, "v%s", 4) == 0;
+    char text[6] = {};
+    return ReadCode(p + 7 + d, text, sizeof(text)) && memcmp(text, "v%s%s", 6) == 0;
 }
 
 } // namespace

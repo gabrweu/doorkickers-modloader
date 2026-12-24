@@ -41,9 +41,13 @@ bool InstallCrashHook(void* target, HMODULE self)
     return SafeHook_SetEnabled(target, self, true) > 0;
 }
 
-void HookCrashHandler(const std::wstring& gameDir)
+void HookCrashHandler()
 {
-    CrashReport_Init(gameDir);
+    std::wstring reportDir = Loader_DataDir();
+    if (reportDir.empty()) {
+        return;
+    }
+    CrashReport_Init(reportDir);
     CrashReport_SetHelpers({Symbols_DescribeTry, Plugins_CrashOwner, Plugins_CrashMods});
 
     HMODULE self = nullptr;
@@ -52,22 +56,78 @@ void HookCrashHandler(const std::wstring& gameDir)
     void* target = Symbols_Resolve("CreateMiniDump");
     if (InstallCrashHook(target, self)) {
         Symbols_WarnIfShared(target, "loader");
-        LogF("crash reports: on (dk2ml-crash-*.log in the game folder)");
+        LogF("crash reports: on (%lsdk2ml-crash-*.log)", reportDir.c_str());
     } else {
         LogF("crash reports: off, the game's crash handler (CreateMiniDump) isn't available in this game build");
     }
 }
 
+const std::wstring kLogShown =
+    L"%LOCALAPPDATA%\\KillHouseGames\\DoorKickers2\\dk2ml\\dk2ml.log"; // as players can open it
+
+// Returns if the player continues without plugins. ExitProcess is safe here: no plugin or game code has run yet.
+void AskAboutSandbox(const std::wstring& gameDir)
+{
+    std::wstring launcher = gameDir + L"DoorKickers2_sandbox.exe";
+    for (;;) {
+        bool launcherExists = GetFileAttributesW(launcher.c_str()) != INVALID_FILE_ATTRIBUTES;
+        switch (Consent_PromptUnsandboxed(launcherExists)) {
+        case SandboxChoice::Continue: LogF("player chose Continue at the sandbox prompt"); return;
+        case SandboxChoice::Quit: LogF("player chose Quit at the sandbox prompt: closing the game"); ExitProcess(0);
+        case SandboxChoice::OpenSandbox:
+            LogF("player chose Sandbox at the sandbox prompt: starting %ls", launcher.c_str());
+            if (Sandbox_Launch(launcher, gameDir)) {
+                ExitProcess(0);
+            }
+            break;
+        }
+
+        std::wstring text =
+            L"Windows couldn't start the sandboxed game:\n" + launcher + L"\n\nDetails are in " + kLogShown;
+        MessageBoxW(nullptr, text.c_str(), L"Door Kickers 2 - Modloader",
+                    MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+    }
+}
+
+// Outside the game's sandbox plugins would have full access to the PC, and a sandboxed mod can write to the local mod
+// folders, which load without asking. So none load there unless its dk2ml.ini, which the sandbox can't write, says so.
+bool PluginsMayRun(const std::wstring& gameDir, const std::wstring& ini)
+{
+    if (Sandbox_Active()) {
+        LogF("sandbox: on");
+        return true;
+    }
+    if (GetPrivateProfileIntW(L"loader", L"allow_unsandboxed", 0, ini.c_str()) != 0) {
+        LogF("WARNING: not in the sandbox (allow_unsandboxed=1): plugins have full access to this PC");
+        return true;
+    }
+
+    LogF("not in the sandbox: no plugins loaded. Start DoorKickers2_sandbox.exe to use them (developers: "
+         "allow_unsandboxed=1 under [loader] in %ls)",
+         ini.c_str());
+    if (Plugins_AnyEnabled(gameDir)) {
+        AskAboutSandbox(gameDir);
+    }
+    return false;
+}
+
 __declspec(noinline) void StartLoader()
 {
     std::wstring gameDir = GameDir();
-    std::wstring ini = gameDir + L"dk2ml.ini";
-    Consent_EnsureIni(ini); // the release ships no dk2ml.ini
+    std::wstring ini = Loader_IniPath();
+    if (ini.empty()) {
+        LogF("%%LOCALAPPDATA%% is unknown: no plugins loaded");
+        return;
+    }
+    Consent_EnsureIni(ini, Sandbox_Active()); // the release ships no dk2ml.ini
+    LogF("settings: %ls", ini.c_str());
 
     if (GetPrivateProfileIntW(L"loader", L"enabled", 1, ini.c_str()) == 0) {
-        LogF("disabled in dk2ml.ini");
+        LogF("disabled in dk2ml.ini (enabled=0)");
+    } else if (!PluginsMayRun(gameDir, ini)) {
+        return;
     } else if (Symbols_Init(gameDir, GetModuleHandleW(nullptr))) {
-        HookCrashHandler(gameDir);
+        HookCrashHandler();
         Plugins_LoadAll(gameDir);
         GameHooks_Init();
         Plugins_LogSharedHooks();
@@ -89,7 +149,10 @@ bool StartLoaderContained(DWORD* code)
 
 int WINAPI EntryDetour()
 {
-    LogOpen(GameDir() + L"dk2ml.log");
+    std::wstring logDir = Loader_DataDir();
+    if (!logDir.empty()) {
+        LogOpen(logDir + L"dk2ml.log");
+    }
     LogF("Door Kickers 2 Modloader %s, api v%d", DK2ML_VERSION, DK2ML_API_VERSION);
 
     // A loader fault here starts the game unmodded. Plugin init crashes are contained in Plugins.cpp; a plugin's
@@ -104,7 +167,8 @@ int WINAPI EntryDetour()
         LogF("the loader crashed while starting (exception 0x%08lX): plugins are off for this session", code);
         std::wstring text = L"The Modloader ran into an error while starting, so plugins are off for this "
                             L"session. The game itself starts normally.\n\n"
-                            L"Details are in dk2ml.log in the game folder (the last plugin it names may be the cause).";
+                            L"The last plugin named in the log may be the cause:\n" +
+                            kLogShown;
         MessageBoxW(nullptr, text.c_str(), L"Door Kickers 2 - Modloader",
                     MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
     }

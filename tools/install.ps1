@@ -29,4 +29,4 @@ Get-ChildItem $GameDir -Filter 'dk2ml-symbols-*.dk2sym' | Where-Object { $packs.
 if ($packs) {
     Copy-Item $packs.FullName $GameDir -Force
 }
-Write-Host "Installed the loader$(if ($packs) { " and $($packs.Count) symbol pack(s)" }) into $GameDir. It logs to $GameDir\dk2ml.log."
+Write-Host "Installed the loader$(if ($packs) { " and $($packs.Count) symbol pack(s)" }) into $GameDir. It logs to $env:LOCALAPPDATA\KillHouseGames\DoorKickers2\dk2ml\dk2ml.log."

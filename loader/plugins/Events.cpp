@@ -385,34 +385,6 @@ void Events_Frame(void* gameClient, int64_t state)
     Events_Dispatch(DK2ML_EVENT_FRAME, gameClient, state, state);
 }
 
-std::vector<std::string> Events_TypesOf(HMODULE owner)
-{
-    std::vector<std::string> types;
-    for (int type = DK2ML_EVENT_FRAME; type < kEventTypes; ++type) {
-        for (const auto& s : g_subscribers[type]) {
-            if (s.owner == owner) {
-                types.push_back(TypeName(static_cast<DK2ML_EventType>(type)));
-                break;
-            }
-        }
-    }
-
-    std::string gui;
-    for (uint32_t id : Events_GuiEventIds()) {
-        for (const auto& g : g_guiSubscribers) {
-            if (g.id == id && g.s.owner == owner) {
-                gui += (gui.empty() ? "" : ",") + std::to_string(id);
-                break;
-            }
-        }
-    }
-
-    if (!gui.empty()) {
-        types.push_back("GUI_EVENT " + gui);
-    }
-    return types;
-}
-
 void Events_LogSubscribers()
 {
     for (int type = DK2ML_EVENT_FRAME; type < kEventTypes; ++type) {

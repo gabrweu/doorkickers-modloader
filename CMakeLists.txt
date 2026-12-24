@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dk2ml VERSION 2.0.3 LANGUAGES C CXX ASM_MASM RC)
+project(dk2ml VERSION 2.1.0 LANGUAGES C CXX ASM_MASM RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,6 +68,8 @@ add_library(dk2ml SHARED
     loader/gui/menubuttons/MenuButtonsXml.cpp
     # Workshop consent, crash reports
     loader/safety/Consent.cpp
+    loader/safety/Sandbox.cpp
+    loader/core/Paths.cpp
     loader/safety/CrashReport.cpp
     loader/Version.rc)
 target_include_directories(dk2ml PRIVATE include loader)
@@ -78,8 +80,8 @@ target_compile_definitions(dk2ml PRIVATE UNICODE _UNICODE)
 add_executable(symtest tools/SymTest.cpp loader/core/Symbols.cpp loader/core/SymbolsPack.cpp loader/core/SymbolPack.cpp
     loader/core/Log.cpp loader/proxy/RealDbgHelp.cpp
     loader/gui/GameUi.cpp loader/plugins/OptionCheck.cpp loader/plugins/Events.cpp loader/plugins/Interfaces.cpp
-    loader/plugins/Replays.cpp loader/safety/Consent.cpp loader/gui/menubuttons/MenuButtonsXml.cpp
-    loader/gui/nativemods/NativeModsScreenXml.cpp)
+    loader/plugins/Replays.cpp loader/safety/Consent.cpp loader/safety/Sandbox.cpp loader/core/Paths.cpp
+    loader/gui/menubuttons/MenuButtonsXml.cpp loader/gui/nativemods/NativeModsScreenXml.cpp)
 target_include_directories(symtest PRIVATE include loader)
 target_link_libraries(symtest PRIVATE psapi bcrypt shell32 user32)
 target_compile_definitions(symtest PRIVATE UNICODE _UNICODE)
@@ -102,7 +104,8 @@ add_library(example_plugin SHARED docs/ExamplePlugin.cpp)
 target_include_directories(example_plugin PRIVATE include)
 
 # Consent.cpp: classification, fingerprints, remembered answers, re-asking on changes, manifests
-add_executable(consenttest tests/ConsentTest.cpp loader/safety/Consent.cpp loader/core/Log.cpp)
+add_executable(consenttest tests/ConsentTest.cpp loader/safety/Consent.cpp loader/safety/Sandbox.cpp loader/core/Paths.cpp
+    loader/core/Log.cpp)
 target_include_directories(consenttest PRIVATE include loader)
 target_link_libraries(consenttest PRIVATE bcrypt user32 shell32)
 target_compile_definitions(consenttest PRIVATE UNICODE _UNICODE)

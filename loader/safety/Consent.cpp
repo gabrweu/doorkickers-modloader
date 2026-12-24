@@ -5,8 +5,11 @@
 // - Consent is per version: stored per item with a fingerprint of its native\ folder (dk2ml.ini [workshop]
 //   <itemId>=allow:<sha256>). A new fingerprint asks again, in one startup prompt: Continue loads them all, Quit
 //   closes the game and saves nothing.
+// - The sandboxed and the normal game each have their own dk2ml.ini (Paths.cpp). Sandboxed mods can edit the sandboxed
+//   one, so it is never read outside the sandbox.
 //
-// A heads-up for players, not a security boundary: native code has full access to the PC.
+// A heads-up for players, not a security boundary: that is the game's sandbox (Sandbox.cpp). Outside it, native code has
+// full access to the PC, so plugins load there only with allow_unsandboxed=1.
 #include "Loader.h"
 
 #include <bcrypt.h>
@@ -504,11 +507,6 @@ bool Consent_ReadPlugin(const std::wstring& path, PluginManifest* manifest)
     return plugin;
 }
 
-bool Consent_IsPlugin(const std::wstring& path)
-{
-    return Consent_ReadPlugin(path, nullptr);
-}
-
 std::string Consent_ManifestLine(const PluginManifest& m)
 {
     if (!m.present) {
@@ -682,7 +680,7 @@ std::wstring Consent_ModTitle(const std::wstring& modDir)
     return L"(untitled)";
 }
 
-std::wstring Consent_PromptText(const std::vector<ConsentRequest>& pending)
+std::wstring Consent_PromptText(const std::vector<ConsentRequest>& pending, bool sandboxed)
 {
     constexpr size_t kMaxListed = 15; // a message box taller than the screen hides its buttons
     std::wstring text = L"These Steam Workshop mods have new or updated native code (DLLs) that wants to run in Door "
@@ -695,13 +693,16 @@ std::wstring Consent_PromptText(const std::vector<ConsentRequest>& pending)
     if (pending.size() > kMaxListed) {
         text += L"    and " + std::to_wstring(pending.size() - kMaxListed) + L" more\n";
     }
-    text +=
-        L"\nNative code runs with full access to your PC, like any program you install. Only load mods from authors "
-        L"you trust.\n\n"
-        L"    Continue: load them and start the game.\n"
-        L"    Quit: close the game. To play without them, unsubscribe on Steam, or set enabled=0 in dk2ml.ini (in the "
-        L"game folder) to start without the Modloader and disable them in the Mods menu.\n\n"
-        L"You'll be asked again whenever one of them updates.";
+    text += sandboxed ? L"\nThe game runs in a sandbox, which keeps them away from your personal files. They can still "
+                        L"change the game, your saves and your local mods, use the network and talk to Steam. "
+                      : L"\nNative code runs with full access to your PC, like any program you install. ";
+    text += L"Only load mods from authors you trust.\n\n"
+            L"    Continue: load them and start the game.\n"
+            L"    Quit: close the game. To play without them, unsubscribe on Steam, or set enabled=0 in this file "
+            L"to start without the Modloader and disable them in the Mods menu:\n    " +
+            std::wstring(Loader_IniShown(sandboxed)) +
+            L"\n\n"
+            L"You'll be asked again whenever one of them updates.";
     return text;
 }
 
@@ -709,12 +710,14 @@ namespace {
 
 HHOOK g_buttonHook = nullptr;
 
-// Renames the message box's OK/Cancel as it opens; this thread only.
+// Renames the message box's buttons as it opens; this thread only. IDs the box doesn't have are ignored.
 LRESULT CALLBACK RenameButtons(int code, WPARAM wParam, LPARAM lParam)
 {
     if (code == HCBT_ACTIVATE) {
         HWND box = reinterpret_cast<HWND>(wParam);
         SetDlgItemTextW(box, IDOK, L"Continue");
+        SetDlgItemTextW(box, IDYES, L"Sandbox"); // short: the buttons have a fixed width
+        SetDlgItemTextW(box, IDNO, L"Continue");
         SetDlgItemTextW(box, IDCANCEL, L"Quit");
         UnhookWindowsHookEx(g_buttonHook);
         g_buttonHook = nullptr;
@@ -723,20 +726,52 @@ LRESULT CALLBACK RenameButtons(int code, WPARAM wParam, LPARAM lParam)
     return CallNextHookEx(nullptr, code, wParam, lParam);
 }
 
-} // namespace
-
-bool Consent_Prompt(const std::vector<ConsentRequest>& pending)
+// buttons: MB_OKCANCEL (Continue, Quit) or MB_YESNOCANCEL (Sandbox, Continue, Quit), and the default one
+int Ask(const std::wstring& text, UINT buttons)
 {
-    std::wstring text = Consent_PromptText(pending);
-    // without the hook the buttons read OK/Cancel; the text still says which is which
+    // without the hook the buttons keep Windows' names, in the order the text lists them
     g_buttonHook = SetWindowsHookExW(WH_CBT, RenameButtons, nullptr, GetCurrentThreadId());
     int answer = MessageBoxW(nullptr, text.c_str(), L"Door Kickers 2 - Modloader",
-                             MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND);
+                             buttons | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
     if (g_buttonHook) {
         UnhookWindowsHookEx(g_buttonHook);
         g_buttonHook = nullptr;
     }
-    return answer == IDOK; // Esc and the close button are Cancel: Quit
+    return answer; // Esc and the close button are Cancel: Quit
+}
+
+// true = Continue, false = Quit
+bool AskContinueOrQuit(const std::wstring& text)
+{
+    return Ask(text, MB_OKCANCEL | MB_DEFBUTTON2) == IDOK;
+}
+
+} // namespace
+
+bool Consent_Prompt(const std::vector<ConsentRequest>& pending)
+{
+    return AskContinueOrQuit(Consent_PromptText(pending, Sandbox_Active()));
+}
+
+SandboxChoice Consent_PromptUnsandboxed(bool launcherExists)
+{
+    std::wstring text =
+        L"Some of your enabled mods contain native code (DLLs). They weren't loaded, because the game isn't "
+        L"running in its sandbox and the code would have full access to your PC.\n\n";
+    const std::wstring continueOrQuit = L"    Continue: play without their native code.\n"
+                                        L"    Quit: close the game.";
+    if (!launcherExists) {
+        text += L"This game version has no DoorKickers2_sandbox.exe. To play with these mods, update the game to 1.16 "
+                L"or newer.\n\n";
+        return AskContinueOrQuit(text + continueOrQuit) ? SandboxChoice::Continue : SandboxChoice::Quit;
+    }
+
+    text += L"    Sandbox: restart the game in its sandbox, with these mods.\n";
+    switch (Ask(text + continueOrQuit, MB_YESNOCANCEL | MB_DEFBUTTON1)) {
+    case IDYES: return SandboxChoice::OpenSandbox;
+    case IDNO: return SandboxChoice::Continue;
+    default: return SandboxChoice::Quit;
+    }
 }
 
 bool Consent_DecideAll(const std::wstring& ini, std::vector<ConsentRequest>& items, ConsentPromptFn prompt,
@@ -789,29 +824,38 @@ bool Consent_DecideAll(const std::wstring& ini, std::vector<ConsentRequest>& ite
     return true;
 }
 
-void Consent_EnsureIni(const std::wstring& ini)
+void Consent_EnsureIni(const std::wstring& ini, bool sandboxed)
 {
-    if (GetFileAttributesW(ini.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (ini.empty() || GetFileAttributesW(ini.c_str()) != INVALID_FILE_ATTRIBUTES) {
         return;
     }
-    static const char kDefault[] =
-        "; Door Kickers 2 Modloader (dk2ml) settings. This file lives next to DoorKickers2.exe.\r\n"
+    static const char kSandboxed[] =
+        "; Door Kickers 2 Modloader (dk2ml) settings for the sandboxed game (DoorKickers2_sandbox.exe). The normal\r\n"
+        "; game has its own: %LOCALAPPDATA%\\KillHouseGames\\dk2ml.ini\r\n";
+    static const char kNormal[] =
+        "; Door Kickers 2 Modloader (dk2ml) settings for the normal game (DoorKickers2.exe). The sandboxed game has\r\n"
+        "; its own: %LOCALAPPDATA%\\KillHouseGames\\DoorKickers2\\dk2ml\\dk2ml.ini\r\n";
+    static const char kLoader[] =
         "[loader]\r\n"
         "; 0 turns the loader off (the game starts unmodded): the way out if a plugin keeps the game from\r\n"
         "; starting.\r\n"
         "enabled=1\r\n"
-        "\r\n"
+        "\r\n";
+    static const char kAllowUnsandboxed[] =
+        "; Plugins load only in the game's sandbox (DoorKickers2_sandbox.exe). 1 also loads them without it, with\r\n"
+        "; full access to your PC. For mod developers. Not recommended: a sandboxed mod can leave a DLL in your\r\n"
+        "; mods folder, and that DLL would then run without asking and without the sandbox.\r\n"
+        "allow_unsandboxed=0\r\n"
+        "\r\n";
+    static const char kWorkshop[] =
         "; Plugins (DLLs) from the Steam Workshop ask for your permission before they load, and again whenever\r\n"
-        "; their code changes. 1 loads all of them without asking. Not recommended: any Workshop update could ship\r\n"
-        "; anything.\r\n"
-        "allow_workshop_plugins=0\r\n"
-        "\r\n"
+        "; their code changes.\r\n"
         "; Per Workshop item id: allow:<fingerprint> of the native folder version you chose Continue for.\r\n"
         "; Delete a line to be asked again.\r\n"
         "[workshop]\r\n";
     std::ofstream file(ini, std::ios::binary);
     if (file) {
-        file.write(kDefault, sizeof(kDefault) - 1);
+        file << (sandboxed ? kSandboxed : kNormal) << kLoader << (sandboxed ? "" : kAllowUnsandboxed) << kWorkshop;
     } else {
         LogF("cannot create %ls", ini.c_str());
     }

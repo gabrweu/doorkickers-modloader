@@ -7,13 +7,26 @@
 
 namespace {
 
-// Nothing else writes dk2ml.log when dk2ml.dll doesn't load. kernel32 only: runs under the loader lock.
-void LogMissing(const wchar_t* dir, DWORD error)
+// Nothing else writes dk2ml.log when dk2ml.dll doesn't load. In Loader_DataDir's folder, found through the environment:
+// kernel32 only, as this runs under the loader lock.
+void LogMissing(DWORD error)
 {
     wchar_t path[MAX_PATH];
-    if (swprintf_s(path, L"%sdk2ml.log", dir) < 0) {
+    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
         return;
     }
+    for (const wchar_t* folder : {L"\\KillHouseGames", L"\\DoorKickers2", L"\\dk2ml"}) {
+        if (wcslen(path) + wcslen(folder) >= MAX_PATH) {
+            return;
+        }
+        wcscat_s(path, folder);
+        CreateDirectoryW(path, nullptr);
+    }
+    if (wcslen(path) + wcslen(L"\\dk2ml.log") >= MAX_PATH) {
+        return;
+    }
+    wcscat_s(path, L"\\dk2ml.log");
 
     HANDLE file =
         CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -73,7 +86,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
     if (!LoadLibraryExW(loader, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)) {
         DWORD error = GetLastError();
         OutputDebugStringA("[dk2ml] cannot load dk2ml.dll next to dbghelp.dll, mod loader inactive\n");
-        LogMissing(dir, error);
+        LogMissing(error);
     }
     return TRUE;
 }

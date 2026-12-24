@@ -185,23 +185,6 @@ void* Gui_CallbackThunk(HMODULE owner, DK2ML_GuiCallbackFn fn, void* user)
     return thunk;
 }
 
-bool Gui_IsThunk(const void* address)
-{
-    auto a = static_cast<const uint8_t*>(address);
-    return g_thunks && a >= g_thunks && a < g_thunks + kMaxThunks * kThunkSize;
-}
-
-int Gui_CallbackCount(HMODULE owner)
-{
-    AcquireSRWLockShared(&g_lock);
-    int n = 0;
-    for (const Entry& e : g_entries) {
-        n += e.owner == owner;
-    }
-    ReleaseSRWLockShared(&g_lock);
-    return n;
-}
-
 void Gui_FaultOwner(HMODULE owner)
 {
     AcquireSRWLockExclusive(&g_lock);
@@ -233,12 +216,4 @@ bool Gui_AnyCapture()
     bool any = !g_capturing.empty();
     ReleaseSRWLockShared(&g_lock);
     return any;
-}
-
-bool Gui_Captures(HMODULE owner)
-{
-    AcquireSRWLockShared(&g_lock);
-    bool mine = std::find(g_capturing.begin(), g_capturing.end(), owner) != g_capturing.end();
-    ReleaseSRWLockShared(&g_lock);
-    return mine;
 }

@@ -1,7 +1,7 @@
 # Dev install: dry-runs the plugin with symtest, then copies the mod (mod\ + the DLL in native\) to
 # %LOCALAPPDATA%\KillHouseGames\DoorKickers2\mods_upload\<name>\ (earlier files stay unless overwritten). Mods there
-# load without the Workshop prompt. Enable it once in the Mods menu, then watch dk2ml.log in the game folder. Close the
-# game first: it locks the DLL.
+# load without the Workshop prompt. Enable it once in the Mods menu, then watch dk2ml.log in
+# %LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml. Close the game first: it locks the DLL.
 #   -GameDir  the game folder;  -SymTest  symtest.exe (default: the one next to this script, as in the template zip)
 param(
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\DoorKickers2',
@@ -29,4 +29,4 @@ $target = Join-Path $env:LOCALAPPDATA "KillHouseGames\DoorKickers2\mods_upload\$
 New-Item -ItemType Directory -Force (Join-Path $target 'native') | Out-Null
 Copy-Item (Join-Path $root 'mod\*') $target -Recurse -Force
 Copy-Item $dll (Join-Path $target 'native') -Force
-Write-Host "Installed to $target. Enable it in the game's Mods menu (once), then check $GameDir\dk2ml.log."
+Write-Host "Installed to $target. Enable it in the game's Mods menu (once), start DoorKickers2_sandbox.exe and check $env:LOCALAPPDATA\KillHouseGames\DoorKickers2\dk2ml\dk2ml.log."

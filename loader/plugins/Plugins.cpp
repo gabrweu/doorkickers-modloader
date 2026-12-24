@@ -54,17 +54,6 @@ std::string ToUtf8(const std::wstring& w)
     return s;
 }
 
-std::wstring SaveDir()
-{
-    PWSTR localAppData = nullptr;
-    std::wstring dir;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData))) {
-        dir = std::wstring(localAppData) + L"\\KillHouseGames\\DoorKickers2\\";
-    }
-    CoTaskMemFree(localAppData);
-    return dir;
-}
-
 constexpr char kModsTag[] = "<Mods";
 constexpr size_t kModsTagLength = sizeof(kModsTag) - 1;
 constexpr char kPathAttribute[] = "path"; // path0, path1, ...
@@ -88,7 +77,7 @@ size_t FindModsAttributes(const std::string& xml)
 std::vector<std::wstring> EnabledModDirs()
 {
     std::vector<std::wstring> dirs;
-    std::wstring optionsPath = SaveDir() + L"options.xml";
+    std::wstring optionsPath = Plugins_SaveDir() + L"options.xml";
     std::ifstream file(optionsPath, std::ios::binary);
     if (!file) {
         LogF("cannot read %ls, no mod folders will be scanned", optionsPath.c_str());
@@ -192,8 +181,6 @@ std::vector<OptionEntry*> g_options; // never freed: onChange gets pointers into
 // Written only during init; the screen reads it lock-free. The lock is for plugin threads and FaultOptionsOf.
 SRWLOCK g_optionsLock = SRWLOCK_INIT;
 bool g_optionsOpen = false;
-
-std::wstring g_ini;
 
 ModEntry* EntryOf(HMODULE module)
 {
@@ -510,7 +497,7 @@ std::wstring MakeConfigDir(HMODULE caller)
     std::wstring name = ModuleFileName(caller);
     name = name.substr(0, name.find_last_of(L'.'));
     std::wstring dir;
-    std::wstring save = SaveDir();
+    std::wstring save = Plugins_SaveDir();
     if (save.empty()) {
         return dir;
     }
@@ -617,7 +604,7 @@ __declspec(noinline) DK2ML_Status Api_PublishInterface(const char* name, uint32_
     return Interfaces_Publish(owner, name, version, table);
 }
 
-// the caller only marks who uses the table: an unknown one still gets it
+// the caller only names it in a log line: an unknown one still gets the table
 __declspec(noinline) const void* Api_GetInterface(const char* name, uint32_t minVersion, uint32_t* versionOut)
 {
     return Interfaces_Get(Callers_Resolve(_ReturnAddress()), name, minVersion, versionOut);
@@ -764,15 +751,13 @@ struct Candidate {
     PluginManifest manifest;
 };
 
-// Strings handed to plugins; never freed.
+// Strings handed to plugins, which may keep pointers to them: never freed.
 struct LoadedPlugin {
     std::wstring path;
     std::wstring dir;
     std::wstring modDir;
     DK2ML_PluginInfo info;
 };
-
-std::vector<LoadedPlugin*> g_loaded;
 
 constexpr int kInitCrashed = INT_MIN;
 
@@ -817,7 +802,6 @@ ModStatus LoadPlugin(const Candidate& c, HMODULE* loaded)
 
     auto* p = new LoadedPlugin{c.path, c.path.substr(0, c.path.find_last_of(L'\\') + 1), c.modDir, {}};
     p->info = {p->path.c_str(), p->dir.c_str(), p->modDir.c_str()};
-    g_loaded.push_back(p);
 
     DWORD code = 0;
     int result = CallInit(init, mod, &p->info, &code);
@@ -1158,23 +1142,19 @@ void ScanListedMods(const std::vector<std::wstring>& enabled, Startup* s)
 }
 
 // Workshop code loads only with the player's permission (Consent.cpp); Quit closes the game before any of it runs
-void DecideWorkshop(bool allowWorkshop, const std::wstring& ini, Startup* s)
+void DecideWorkshop(Startup* s)
 {
-    if (allowWorkshop) {
-        for (size_t k = 0; k < s->workshop.size(); ++k) {
-            g_mods[s->workshopEntries[k]].status = ModStatus::Loaded;
-            LogF("workshop item %ls (%ls) allowed by allow_workshop_plugins=1", s->workshop[k].itemId.c_str(),
-                 s->workshop[k].title.c_str());
-        }
-    } else if (!s->workshop.empty()) {
-        std::vector<bool> load;
-        if (!Consent_DecideAll(ini, s->workshop, Consent_Prompt, &load)) {
-            ExitProcess(0); // the entry point detour: no plugin or game code has run yet
-        }
-        for (size_t k = 0; k < s->workshop.size(); ++k) {
-            // after Continue, only an unreadable item stays unloaded
-            g_mods[s->workshopEntries[k]].status = load[k] ? ModStatus::Loaded : ModStatus::Unreadable;
-        }
+    if (s->workshop.empty()) {
+        return;
+    }
+
+    std::vector<bool> load;
+    if (!Consent_DecideAll(Loader_IniPath(), s->workshop, Consent_Prompt, &load)) {
+        ExitProcess(0); // the entry point detour: no plugin or game code has run yet
+    }
+    for (size_t k = 0; k < s->workshop.size(); ++k) {
+        // after Continue, only an unreadable item stays unloaded
+        g_mods[s->workshopEntries[k]].status = load[k] ? ModStatus::Loaded : ModStatus::Unreadable;
     }
 }
 
@@ -1290,11 +1270,6 @@ std::string FoldedNote(const std::vector<std::string>& names)
 
 } // namespace
 
-const DK2ML_API* Plugins_Api()
-{
-    return &g_api;
-}
-
 std::vector<ModEntry>& Plugins_Mods()
 {
     return g_mods;
@@ -1305,14 +1280,25 @@ std::vector<OptionEntry*>& Plugins_Options()
     return g_options;
 }
 
-const std::wstring& Plugins_Ini()
+bool Plugins_AnyEnabled(const std::wstring& gameDir)
 {
-    return g_ini;
-}
+    std::vector<std::wstring> dirs = {gameDir + L"mods_native\\"};
+    for (const std::wstring& listed : EnabledModDirs()) {
+        std::wstring modDir = Consent_Canonical(listed);
+        if (!modDir.empty()) {
+            dirs.push_back(modDir + L"native\\");
+        }
+    }
 
-std::wstring Plugins_SaveDir()
-{
-    return SaveDir();
+    for (const std::wstring& dir : dirs) {
+        std::vector<std::wstring> plugins, support;
+        std::vector<PluginManifest> manifests;
+        SplitDlls(dir, &plugins, &support, &manifests); // mapped as data: nothing runs
+        if (!plugins.empty()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Plugins_LogSharedHooks()
@@ -1448,9 +1434,7 @@ void Plugins_OnOptionCrash(HMODULE owner)
 void Plugins_LoadAll(const std::wstring& gameDir)
 {
     g_gameDir = gameDir;
-    g_ini = gameDir + L"dk2ml.ini";
-    bool allowWorkshop = GetPrivateProfileIntW(L"loader", L"allow_workshop_plugins", 0, g_ini.c_str()) != 0;
-    std::wstring save = SaveDir();
+    std::wstring save = Plugins_SaveDir();
     SetLoaderCallbacks();
 
     Startup startup;
@@ -1462,7 +1446,7 @@ void Plugins_LoadAll(const std::wstring& gameDir)
 
     ScanGameNativeFolder(&startup);
     ScanListedMods(enabled, &startup);
-    DecideWorkshop(allowWorkshop, g_ini, &startup);
+    DecideWorkshop(&startup);
 
     std::vector<Candidate> candidates = BuildCandidates(startup.found);
     LogF("%zu plugin(s) found", candidates.size());

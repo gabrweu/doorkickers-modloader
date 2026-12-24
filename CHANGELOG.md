@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.0] - 2026-12-24 (plugin API 3)
+- Update for 1.16 (build `B3D355A234A24CF89AAC29E7BC14587F-1`).
+- Plugins now load only in the game's sandboxed .exe (`DoorKickers2_sandbox.exe`).
+- Moved files outside of the game folder. `dk2ml.log` and crash reports are now in `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`.
+
 ## [2.0.3] - 2026-12-16 (plugin API 3)
 - Update for 1.15 (build `BC8373EA57434C4CAE4A19B3EA9363A7-2`). ImGui initialization fix.
 

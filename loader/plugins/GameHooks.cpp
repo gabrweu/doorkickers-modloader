@@ -195,8 +195,6 @@ bool InstallReplayHooks()
     return start;
 }
 
-bool g_captureHooked = false;
-
 bool AnyPluginRunning()
 {
     bool anyRunning = false;
@@ -206,8 +204,9 @@ bool AnyPluginRunning()
     return anyRunning;
 }
 
-// The game's version label (GameRenderer::RenderStats, "v%s" + "1.12"): the same call with our format
-constexpr char kVersionLabel[] = "v%s \xC2\xB7 Modloader " DK2ML_VERSION; // middle dot (UTF-8)
+// The game's version label (GameRenderer::RenderStats, "v%s%s" + "1.16", " (sandboxed)"): the same call with our format,
+// which must read the same arguments as the game's. \xC2\xB7: middle dot (UTF-8)
+constexpr char kVersionLabel[] = "v%s%s \xC2\xB7 Modloader " DK2ML_VERSION;
 uintptr_t g_versionLabelReturn = 0;
 
 int PrintTextPre(DK2ML_Regs* r, void*)
@@ -319,8 +318,7 @@ void GameHooks_Init()
     // CaptureGameInput is a runtime call, so hook whenever plugins run
     bool canCapture = svc.isAnyMenuOpened && svc.gameGui;
     if (AnyPluginRunning() && canCapture) {
-        g_captureHooked =
-            GameHooks_Install(svc.isAnyMenuOpened, IsAnyMenuOpenedPre, nullptr, "GameGUI::IsAnyMenuOpened");
+        GameHooks_Install(svc.isAnyMenuOpened, IsAnyMenuOpenedPre, nullptr, "GameGUI::IsAnyMenuOpened");
     }
 
     // a subscribed event this build can't provide never arrives: log it

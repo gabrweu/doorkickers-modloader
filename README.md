@@ -15,7 +15,9 @@ enables the mod in the game and allows it in a permission prompt (after restart)
 ------
 
 > [!WARNING]
-> DLLs loaded through the Steam Workshop (or installed manually) are not limited to the modloader's API. **They can run any code and can make your machine vulnerable.**
+> DLLs loaded through the Steam Workshop (or installed manually) are not limited to the modloader's API. **They can run any code.** The game's sandbox (`DoorKickers2_sandbox.exe`, since 1.16) is there to keep them away from your personal files, but they can still change the game, your saves and your local mods, use the network and talk to Steam.
+>
+> No sandbox is perfect.
 >
 > Reading the mod's source code **and** decompiling the shipped DLLs are good steps to take, but there's no realistic way to guarantee the quality, reliability or safety of random mod DLLs.
 >
@@ -29,22 +31,24 @@ enables the mod in the game and allows it in a permission prompt (after restart)
 2. Copy `dk2ml.dll`, `dbghelp.dll` and the `dk2ml-symbols-*.dk2sym` file(s) into the root folder of Door Kickers 2. To get there, in Steam, right-click Door Kickers 2 > Manage > Browse local files. You're looking for the folder containing the game's `.exe`.
 3. Download mods that require the Modloader from the Steam Workshop.
 4. Open the game, enable the mod you downloaded.
-5. Manually quit the game and restart it through Steam. Restarting via the prompt in the mod page will not load DLLs.
+5. Restart the game. When the Modloader says the mods' code wasn't loaded, choose **Sandbox**. **Restart in sandbox** in the main menu does the same.
 6. You should see a Windows prompt telling you external code is being loaded. Choose Continue and play. Profit.
 
 **Modloader screen.** The main menu gets a **Modloader** button on the bottom right, above "Send Feedback". There you'll see all the mods registered with the Modloader; they each have their own tab with settings (if they have any settings to change). 
 
+**Logs.** When reporting an issue or developing a plugin, you can find the logs under `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`.
+
 ## Loading mods
 The game applies changes from the normal "Mods menu" without (actually) restarting, but mod code coming from a DLL can only load when the game starts. So:
 - A plugin you disable is switched off right away. Its code stays in memory doing nothing until you quit.
-- A plugin you enable starts working the next time you start the game.
+- A plugin you enable starts working the next time you start the game (with `DoorKickers2_sandbox.exe`).
 
 The **Modloader** button shows a "!" while a change is waiting for a restart. Its screen also tells you whether each mod's code loaded (and why not), and can open the mod's Workshop page and folders.
 
-**After a game update.** If the update ships its matching `DoorKickers2.pdb`, mods keep working. If it doesn't, the game starts without mods (`dk2ml.log` in the game folder says "no symbol pack for this build") until a loader release includes a symbol pack for that build. Then copy the new release's files over the old ones.
+**After a game update.** If the update ships its matching `DoorKickers2.pdb`, mods should _in theory_ keep working. If it doesn't, the game starts without mods until a loader release includes a symbol pack for that build. Then copy the new release's files over the old ones.
 
 ## Uninstalling
-Delete `dk2ml.dll`, `dbghelp.dll` and `dk2ml-symbols-*.dk2sym` from the game folder (and `dk2ml.ini` and the logs, if you like). The game is back to normal. Plugins keep their settings in `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`.
+Delete `dk2ml.dll`, `dbghelp.dll` and `dk2ml-symbols-*.dk2sym` from the game folder. The game is back to normal. You can also delete `%LOCALAPPDATA%\KillHouseGames\dk2ml.ini` and `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`, which has the logs, crash reports, the sandboxed game's `dk2ml.ini` and the plugins' settings.
 
 ## For developers
 For humans, check [docs/overview-for-humans.md](docs/overview-for-humans.md). For robots, [docs/for-agents](docs/for-agents/) should be more interesting.

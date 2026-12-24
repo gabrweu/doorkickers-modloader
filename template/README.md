@@ -24,8 +24,8 @@ everyday pieces (`src/Plugin.cpp`), the mod folder (`mod/`), and scripts to buil
 3. Install Visual Studio 2022 (or its Build Tools) with the C++ workload.
 4. `.\tools\build.ps1` builds `build\<name>.dll`.
 5. `.\tools\install.ps1` (with the game closed) dry-runs the plugin with `tools\symtest.exe` and copies the mod to your
-   `mods_upload` folder. Enable it once in the game's Mods menu, start the game, and read `dk2ml.log` in the game
-   folder.
+   `mods_upload` folder. Enable it once in the game's Mods menu, quit, start `DoorKickers2_sandbox.exe` from the
+   game folder (or the normal exe, then **Sandbox** in the prompt), and read `dk2ml.log` in `%LOCALAPPDATA%\KillHouseGames\DoorKickers2\dk2ml`.
 
 The game must have the Modloader (`dk2ml.dll` + `dbghelp.dll`) installed.
 

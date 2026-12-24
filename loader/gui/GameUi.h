@@ -184,7 +184,8 @@ bool ResolveKit();
 void ResolveServices();
 // From the save functions' code: no game variable holds it. 0 if not found.
 uint32_t FindGameVersion();
-// Return address of RenderStats' PrintText_varg(..., "v%s", "1.12") call (the menus' version label). 0 if not found.
+// Return address of RenderStats' PrintText_varg(..., "v%s%s", "1.16", " (sandboxed)" or "") call (the menus' version
+// label). 0 if not found: before 1.16 the format was "v%s".
 uintptr_t FindVersionLabelCall();
 
 // The Modloader button and screen (needs Symbols_Init). False: no screen; plugins unaffected.

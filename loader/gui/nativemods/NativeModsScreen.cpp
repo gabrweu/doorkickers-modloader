@@ -418,9 +418,8 @@ void Open(const std::wstring& target)
 void OnPageButton(const sx::Widget& w, int n)
 {
     sx::PageButton b = g_pages[w.page].buttons[w.index];
-    std::wstring dir = Plugins_Ini().substr(0, Plugins_Ini().find_last_of(L'\\') + 1);
     if (b == sx::PageButton::OpenLog) {
-        Open(dir + L"dk2ml.log");
+        Open(Loader_DataDir() + L"dk2ml.log");
         return;
     }
 
@@ -618,7 +617,10 @@ sx::Page LoaderPage()
                            std::to_string(DK2ML_API_VERSION));
     loader.lines.push_back("Runs mods that contain code (DLLs). Workshop mods only run with your permission, asked "
                            "again when they change.");
-    loader.lines.push_back("If a plugin keeps the game from starting, set enabled=0 in dk2ml.ini in the game folder.");
+    // no %LOCALAPPDATA%: the game may format its GUI texts
+    loader.lines.push_back(
+        std::string("If a plugin keeps the game from starting, set enabled=0 in AppData\\Local\\") +
+        (Sandbox_Active() ? "KillHouseGames\\DoorKickers2\\dk2ml\\dk2ml.ini." : "KillHouseGames\\dk2ml.ini."));
 
     if (Plugins_Mods().empty()) {
         loader.lines.push_back("None of your enabled mods contain native code.");

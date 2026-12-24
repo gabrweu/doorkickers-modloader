@@ -204,16 +204,6 @@ void TestInterfaces()
            Interfaces_Get(kA, "test.Math", 3, &version) == nullptr && version == 0);
     Expect("an unknown name is NULL", Interfaces_Get(kA, "test.Nope", 0, nullptr) == nullptr);
 
-    std::vector<std::string> published;
-    std::vector<std::string> used;
-    Interfaces_Of(kA, &published, &used);
-    Expect("the consumer is recorded as using it", published.empty() && used.size() == 1 && used[0] == "test.Math");
-
-    published.clear();
-    used.clear();
-    Interfaces_Of(kD, &published, &used);
-    Expect("the publisher is recorded as offering it", published.size() == 1 && used.empty());
-
     Interfaces_FaultOwner(kD);
     Expect("a switched-off publisher's table isn't handed out",
            Interfaces_Get(kA, "test.Math", 0, nullptr) == nullptr &&
@@ -272,9 +262,6 @@ void TestGuiEvents(void* client)
            Calls() == "hG" && g_crashes == crashesBeforeGui + 1 && g_crashed == kF);
     Events_DispatchGui(149, nullptr, client, 8);
     Expect("and gets no more GUI events", Calls() == "h");
-
-    std::vector<std::string> types = Events_TypesOf(kD);
-    Expect("subscriptions name the GUI event ids", types.size() == 1 && types[0] == "GUI_EVENT 148,149");
 
     Events_DispatchResize(client, 8, 1920, 1080);
     Expect("WINDOW_RESIZED carries the size", Calls() == "r" && g_width == 1920 && g_height == 1080 && g_sizeOk);
