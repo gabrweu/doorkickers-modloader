@@ -134,6 +134,33 @@ void TestWorkshopRoot(const std::wstring& ws)
            Consent_WorkshopRoot(L"E:\\SteamLibrary\\steamapps\\common\\DoorKickers2\\bin\\").empty());
 }
 
+// Consent_Canonical's fallback, called directly: this process may look up drive letters
+std::wstring Fallback(const std::wstring& path)
+{
+    HANDLE h = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        return L"";
+    }
+    std::wstring found = Consent_DosPathWithoutMountManager(h, path);
+    CloseHandle(h);
+    return found.empty() ? found : found + L"\\";
+}
+
+void TestDriveLetterFallback(const Paths& p, const std::wstring& mixed)
+{
+    Expect("no mount manager: a real folder", Fallback(p.mod) == p.mod);
+    Expect("no mount manager: a mixed-slash spelling", Fallback(mixed) == p.mod);
+    Expect("no mount manager: a path without a drive letter", Fallback(L"\\\\?\\" + p.mod) == p.mod);
+
+    std::wstring link = p.base + L"link";
+    std::wstring command = L"cmd.exe /c mklink /J \"" + link + L"\" \"" + p.mod + L".\" >nul";
+    Expect("no mount manager: junction created", _wsystem(command.c_str()) == 0);
+    Expect("no mount manager: a junction gives its target", Fallback(link) == p.mod);
+    Expect("canonical path of a junction is its target", Consent_Canonical(link) == p.mod);
+    RemoveDirectoryW(link.c_str()); // the link only
+}
+
 void TestClassification(const Paths& p)
 {
     std::vector<std::wstring> roots = {L"C:\\Users\\u\\AppData\\Local\\KillHouseGames\\DoorKickers2\\mods\\",
@@ -185,6 +212,7 @@ void TestClassification(const Paths& p)
     }
     mixed.pop_back(); // and without the trailing separator
     Expect("canonical path of a mixed-slash spelling is the same folder", Consent_Canonical(mixed) == p.mod);
+    TestDriveLetterFallback(p, mixed);
 }
 
 void TestXmlDecode()

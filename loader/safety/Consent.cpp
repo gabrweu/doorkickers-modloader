@@ -396,24 +396,111 @@ bool DecodeCharRef(const std::string& name, std::string* out)
     return true;
 }
 
+// no access rights: enough to ask for the path
+HANDLE OpenForPath(const std::wstring& path)
+{
+    return CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                       FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+}
+
+// links resolved; "" on failure, with GetLastError
+std::wstring FinalPath(HANDLE h, DWORD volumeName)
+{
+    wchar_t buf[1024];
+    DWORD n = GetFinalPathNameByHandleW(h, buf, 1024, FILE_NAME_NORMALIZED | volumeName);
+    if (n >= 1024) {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        n = 0;
+    }
+    return std::wstring(buf, n);
+}
+
+// path is the folder with this NT path (\Device\HarddiskVolume3\...), reached without links
+bool HasNtPath(const std::wstring& path, const std::wstring& ntPath)
+{
+    HANDLE h = OpenForPath(path);
+    if (h == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    bool same = FinalPath(h, VOLUME_NAME_NT) == ntPath;
+    CloseHandle(h);
+    return same;
+}
+
+// The drive letters to try, the one path starts with first.
+std::wstring DriveLetters(const std::wstring& path)
+{
+    std::wstring letters;
+    if (path.size() >= 2 && path[1] == L':') {
+        letters += path[0];
+    }
+    DWORD drives = GetLogicalDrives();
+    for (int i = 0; i < 26; ++i) {
+        if (drives & (1u << i)) {
+            letters += static_cast<wchar_t>(L'A' + i);
+        }
+    }
+    return letters;
+}
+
 } // namespace
+
+std::wstring Consent_DosPathWithoutMountManager(HANDLE h, const std::wstring& path)
+{
+    std::wstring ntPath = FinalPath(h, VOLUME_NAME_NT);
+    std::wstring onVolume = ntPath.empty() ? L"" : FinalPath(h, VOLUME_NAME_NONE); // "\Steam\steamapps\..."
+    if (onVolume.empty()) {
+        LogF("cannot resolve %ls: no path without a drive letter either (error %lu)", path.c_str(), GetLastError());
+        return L"";
+    }
+
+    DWORD oldMode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, &oldMode); // no "insert a disk" box for an empty drive
+    std::wstring found;
+    for (wchar_t letter : DriveLetters(path)) {
+        std::wstring candidate = std::wstring(1, letter) + L":" + onVolume;
+        if (HasNtPath(candidate, ntPath)) {
+            found = candidate;
+            break;
+        }
+    }
+    SetThreadErrorMode(oldMode, nullptr);
+
+    if (found.empty()) {
+        LogF("cannot resolve %ls: no drive letter leads to %ls", path.c_str(), ntPath.c_str());
+    }
+    return found;
+}
 
 std::wstring Consent_Canonical(const std::wstring& path)
 {
-    HANDLE h = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    HANDLE h = OpenForPath(path);
     if (h == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) { // optional folders are often missing
+            LogF("cannot open %ls (error %lu)", path.c_str(), error);
+        }
         return L"";
     }
 
-    wchar_t buf[1024];
-    DWORD n = GetFinalPathNameByHandleW(h, buf, 1024, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    std::wstring s = FinalPath(h, VOLUME_NAME_DOS);
+    DWORD error = s.empty() ? GetLastError() : ERROR_SUCCESS;
+    if (error == ERROR_ACCESS_DENIED) {
+        // Many Windows builds keep AppContainers from the mount manager, which knows the drive letters (issue #9).
+        static bool told = false;
+        if (!told) {
+            told = true;
+            LogF("Windows refuses drive letter lookups here (error %lu): working them out instead", error);
+        }
+        s = Consent_DosPathWithoutMountManager(h, path);
+    } else if (error != ERROR_SUCCESS) {
+        LogF("cannot resolve %ls (error %lu)", path.c_str(), error);
+    }
     CloseHandle(h);
-    if (n == 0 || n >= 1024) {
+    if (s.empty()) {
         return L"";
     }
 
-    std::wstring s(buf, n);
     if (s.rfind(L"\\\\?\\UNC\\", 0) == 0) {
         s = L"\\\\" + s.substr(8);
     } else if (s.rfind(L"\\\\?\\", 0) == 0) {

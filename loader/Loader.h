@@ -147,6 +147,9 @@ using ConsentPromptFn = bool (*)(const std::vector<ConsentRequest>& pending); //
 
 // final path (links resolved), trailing backslash; empty on failure
 std::wstring Consent_Canonical(const std::wstring& path);
+// Consent_Canonical's fallback for sandboxes that can't look up drive letters. h: path, opened. No trailing backslash
+// added; empty on failure (logged)
+std::wstring Consent_DosPathWithoutMountManager(HANDLE h, const std::wstring& path);
 // <the game's Steam library>\steamapps\workshop\content\1239080\; empty outside a Steam library
 std::wstring Consent_WorkshopRoot(const std::wstring& canonicalGameDir);
 ModSource Consent_Classify(const std::wstring& canonicalDir, const std::vector<std::wstring>& localRoots,

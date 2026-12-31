@@ -1,5 +1,8 @@
 # Changelog
 
+## [2.1.1] - 2026-12-31 (plugin API 3)
+- Potential fix for plugins not being found in some versions of Windows.
+
 ## [2.1.0] - 2026-12-24 (plugin API 3)
 - Update for 1.16 (build `B3D355A234A24CF89AAC29E7BC14587F-1`).
 - Plugins now load only in the game's sandboxed .exe (`DoorKickers2_sandbox.exe`).
